@@ -202,6 +202,7 @@ export interface CommentItem {
   id: string;
   series_id: string;
   chapter_id?: string | null;
+  parent_comment_id?: string | null;
   user_id: string;
   username: string;
   user_avatar?: string;
@@ -210,6 +211,8 @@ export interface CommentItem {
   status: 'VISIBLE' | 'HIDDEN' | 'DELETED';
   moderation_note?: string;
   likes_count: number;
+  reply_count?: number;
+  liked_by_me?: boolean;
   created_at: string;
   updated_at?: string;
 }
@@ -347,23 +350,4 @@ export interface ReaderDetailedStats {
   total_minutes: number;
   favorite_genre: string;
   streak_days: number;
-}
-
-export interface OfflineStorageStats {
-  chapters_count: number;
-  total_bytes: number;
-  formatted_size: string;
-}
-
-export interface OfflineChapter {
-  chapter_id: string;
-  series_id: string;
-  series_title: string;
-  chapter_number: number;
-  chapter_title: string;
-  pages: ChapterPage[];
-  size_bytes: number;
-  has_cached_blobs?: boolean;
-  cached_pages_count?: number;
-  downloaded_at: string;
 }

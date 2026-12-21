@@ -34,7 +34,6 @@ export const SettingsPanel: React.FC<{
       | 'maintenance_mode'
       | 'allow_new_registrations'
       | 'comments_enabled'
-      | 'offline_downloads_enabled'
       | 'adSenseReady';
     label: string;
     description: string;
@@ -56,12 +55,6 @@ export const SettingsPanel: React.FC<{
       key: 'comments_enabled',
       label: 'Comentários da comunidade',
       description: 'Habilita ou pausa novas postagens de comentários em obras e capítulos.',
-      critical: false,
-    },
-    {
-      key: 'offline_downloads_enabled',
-      label: 'Downloads offline (IndexedDB)',
-      description: 'Permite salvar capítulos localmente no dispositivo para leitura sem internet.',
       critical: false,
     },
     {

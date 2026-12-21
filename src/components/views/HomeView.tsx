@@ -106,14 +106,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const activeSpotlight = featuredSlides[heroIndex % Math.max(1, featuredSlides.length)] || null;
 
-  useEffect(() => {
-    if (featuredSlides.length <= 1 || prefersReduced) return;
-    const timer = window.setInterval(() => {
-      setHeroIndex((idx) => (idx + 1) % featuredSlides.length);
-    }, 7500);
-    return () => window.clearInterval(timer);
-  }, [featuredSlides.length, prefersReduced]);
-
   const recentProgress =
     !isVisitor && user ? yomiStorage.getReadingProgress(undefined, user.uid).slice(0, 4) : [];
 
@@ -384,13 +376,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   onSelectSeries(activeSpotlight.id);
                 }
               }}
-              className="group relative overflow-hidden rounded-2xl border border-[var(--color-border)] hover:border-[var(--color-primary)]/50 bg-[var(--color-surface)] p-5 sm:p-8 flex flex-col md:flex-row gap-6 sm:gap-8 cursor-pointer transition-colors"
+              className="group relative overflow-hidden rounded-xl border border-[var(--color-border)] hover:border-[var(--color-border-strong)] bg-[var(--color-surface)] p-5 sm:p-8 flex flex-col md:flex-row gap-6 sm:gap-8 cursor-pointer transition-colors"
             >
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0 nanquim-halftone opacity-45" />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-16 -top-16 w-72 h-72 rounded-full bg-[var(--color-primary-soft)] blur-3xl"
-              />
 
               <div className="relative z-10 w-36 sm:w-44 md:w-48 aspect-[3/4] rounded-xl overflow-hidden shrink-0 mx-auto md:mx-0 nanquim-book-frame border border-[var(--color-border)] shadow-[0_22px_40px_-20px_rgba(0,0,0,0.42)] dark:shadow-[0_22px_40px_-20px_rgba(0,0,0,0.9)]">
                 <EditorialCover
@@ -553,7 +540,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 key={`${formatTab}-${series.id}`}
                 series={series}
                 index={idx}
-                rank={idx < 3 ? idx + 1 : undefined}
                 onSelect={onSelectSeries}
               />
             ))}
@@ -573,7 +559,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 return (
                   <div
                     key={fmt.id}
-                    className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/80 p-5 space-y-4"
+                    className="space-y-4"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
                       <div className="flex items-center gap-2.5 min-w-0">

@@ -1,0 +1,1053 @@
+# NANQUIM — FASE FINAL DE VALIDAÇÃO FUNCIONAL, TESTES DE SEGURANÇA, INTEGRIDADE DE DADOS E PREPARAÇÃO PARA PRODUÇÃO
+
+## 1. MISSÃO
+
+Execute a próxima etapa técnica do projeto NANQUIM com base no relatório da auditoria pós-implementação.
+
+O projeto já passou por uma reestruturação importante. A compilação, o TypeScript, o lint das regras, as 40 invariantes estáticas, os 13 índices compostos e a validação das 198 páginas das seis obras de demonstração foram aprovados.
+
+Entretanto, ainda existem pendências que impedem considerar a plataforma validada para produção.
+
+Agora, a prioridade é verificar o funcionamento real, testar segurança e integridade dos dados, corrigir problemas comprovados e preparar o Firebase para publicação.
+
+Esta etapa deve ser tratada como uma fase de validação de qualidade e preparação para produção (QA, security validation e production readiness).
+
+**Não refaça a reestruturação anterior. Não reconstrua componentes que já funcionam. Não altere a identidade visual. Não implemente pagamentos ou assinaturas.**
+
+Trabalhe sobre o código atual e preserve todas as entregas aprovadas.
+
+---
+
+# 2. REGRAS FUNDAMENTAIS
+
+Antes de começar:
+
+1. Examine o estado atual do repositório.
+2. Leia o relatório anterior e consulte os arquivos relacionados a cada pendência.
+3. Identifique a arquitetura Firebase efetivamente configurada.
+4. Verifique quais ferramentas estão disponíveis no ambiente.
+5. Confirme se o Firebase Emulator Suite está instalado e configurado.
+6. Identifique se há testes automatizados de interface e navegador.
+7. Faça um inventário dos arquivos que serão modificados.
+
+Regras obrigatórias:
+
+- Não apagar dados reais.
+- Não alterar IDs das seis obras de demonstração.
+- Não modificar capítulos, capas ou metadados sem necessidade comprovada.
+- Não enfraquecer Firestore Rules ou Storage Rules.
+- Não introduzir permissões administrativas no frontend como substituto de autorização no backend.
+- Não publicar regras ou índices automaticamente.
+- Não criar infraestrutura paga sem autorização.
+- Não ativar serviços Blaze.
+- Não implementar gateway, checkout, planos pagos ou assinaturas.
+- Não introduzir dados fictícios nas coleções reais.
+- Não mascarar falhas com fallbacks silenciosos.
+- Não declarar testes executados quando apenas foram escritos.
+- Não considerar uma simulação equivalente a um teste real no emulador.
+- Não considerar HTTP 200 do servidor de desenvolvimento como prova de funcionamento das funcionalidades.
+- Não remover compatibilidade necessária com os documentos antigos.
+
+Se alguma etapa não puder ser executada no ambiente, explique exatamente o motivo e forneça o procedimento necessário para realizá-la.
+
+---
+
+# 3. PRIMEIRA ETAPA — INSPEÇÃO DO ESTADO ATUAL
+
+Inspecione os seguintes arquivos e suas dependências:
+
+- `src/App.tsx`
+- `src/components/reader/ReaderEngine.tsx`
+- `src/components/reader/ChapterCommentsSection.tsx`
+- `src/components/views/SeriesDetailView.tsx`
+- `src/components/admin/CatalogAndUploadsPanels.tsx`
+- `src/services/storage.ts`
+- `src/services/yomiFirestore.ts`
+- `src/services/chapterUploadPipeline.ts`
+- `src/utils/showcasePageArt.ts`
+- `src/data/showcaseCatalog.ts`
+- `firestore.rules`
+- `storage.rules`
+- `firestore.rules.test.ts`
+- `firestore.indexes.json`
+- `firebase.json`
+- `firebase-blueprint.json`
+- `vite.config.ts`
+- `docs/SECURITY.md`
+
+Não presuma que os arquivos continuam exatamente iguais aos descritos no relatório anterior. Verifique o código atual.
+
+Procure também por testes, configurações de emulador, scripts, dependências e arquivos de ambiente.
+
+Produza internamente uma matriz:
+
+| Pendência | Arquivo ou componente | Teste necessário | Critério de aprovação |
+|---|---|---|---|
+
+Só depois comece as alterações.
+
+# 4. FIREBASE EMULATOR SUITE — TESTES REAIS
+
+Esta é uma das prioridades desta etapa.
+
+O relatório anterior indicou:
+
+`FIRESTORE_EMULATOR_HOST=UNSET`
+
+Portanto, as regras ainda não foram comprovadas por execução real no emulador.
+
+## 4.1 Verificar infraestrutura
+
+Verifique se estão disponíveis:
+
+- Firebase CLI.
+- Firebase Emulator Suite.
+- Firestore Emulator.
+- Storage Emulator.
+- Node.js e dependências necessárias.
+- Arquivo `firebase.json`.
+- Configuração de portas.
+- Scripts de teste.
+
+Se o ambiente permitir, configure o emulador de forma local e isolada.
+
+Não utilize o projeto Firebase de produção para executar testes destrutivos.
+
+Não altere dados reais.
+
+Se faltar alguma dependência, instale somente o necessário, respeitando o ambiente disponível.
+
+Não modifique configurações de produção apenas para facilitar os testes.
+
+## 4.2 Criar ou completar testes automatizados
+
+Utilize os testes existentes sempre que possível.
+
+Se necessário, complemente:
+
+`firestore.rules.test.ts`
+
+Crie testes funcionais reais para:
+
+### Autenticação
+
+- Usuário não autenticado.
+- Usuário autenticado comum.
+- Administrador autorizado.
+- Usuário tentando executar ação administrativa.
+- Usuário tentando modificar dados pertencentes a outra conta.
+
+### Comentários
+
+- Criar comentário válido.
+- Criar comentário sem autenticação quando não permitido.
+- Alterar comentário de outro usuário.
+- Excluir comentário de outro usuário.
+- Modificar `user_id`.
+- Modificar `created_at`.
+- Alterar `likes_count` diretamente.
+- Inserir campos administrativos indevidos.
+- Criar resposta válida.
+- Criar resposta para comentário inexistente.
+- Criar resposta apontando para outra obra.
+- Criar resposta apontando para outro capítulo.
+- Criar resposta de segundo nível.
+- Criar resposta em comentário excluído ou moderado.
+
+### Curtidas
+
+- Criar curtida válida.
+- Repetir a mesma curtida.
+- Tentar excluir curtida de outro usuário.
+- Tentar inserir documento de curtida com UID diferente do usuário autenticado.
+- Tentar alterar o contador diretamente.
+- Tentar curtir comentário inexistente.
+- Executar operações simultâneas.
+
+### Progresso de leitura
+
+- Usuário pode atualizar o próprio progresso.
+- Usuário não pode alterar o progresso de outro usuário.
+- Visitante não pode escrever em progresso privado.
+- Campos e valores precisam respeitar a estrutura esperada.
+
+### Favoritos e biblioteca
+
+- Criar favorito.
+- Remover favorito.
+- Impedir alteração de dados de outro usuário.
+- Validar isolamento entre contas.
+
+### Storage
+
+- Usuário sem autorização tentando acessar imagens protegidas.
+- Usuário tentando enviar arquivos em caminhos não permitidos.
+- Arquivos com tipos não permitidos.
+- Arquivos acima dos limites configurados.
+- Tentativa de sobrescrever arquivos sem autorização.
+- Tentativa de acessar arquivos administrativos.
+
+**Importante:** teste o comportamento efetivo das regras, não apenas a presença de determinadas expressões no arquivo.
+
+## 4.3 Testes de concorrência
+
+Teste operações simultâneas sempre que a arquitetura permitir.
+
+Especialmente:
+
+- Dois usuários curtindo o mesmo comentário.
+- O mesmo usuário tentando curtir duas vezes.
+- Dois usuários respondendo ao mesmo comentário.
+- Exclusão de comentário enquanto uma resposta está sendo criada.
+- Atualizações simultâneas de contadores.
+
+Verifique consistência dos dados após todas as operações.
+
+Se o teste comprovar condição de corrida, corrija a arquitetura responsável.
+
+---
+
+# 5. INTEGRIDADE DE COMENTÁRIOS E RESPOSTAS
+
+O relatório anterior identificou duas limitações importantes:
+
+1. `reply_count` pode ser atualizado por incrementos e decrementos sem comprovar integralmente a existência ou exclusão da resposta.
+2. A exclusão permanente de um comentário pai não apaga automaticamente suas respostas.
+
+Resolva essas questões sem criar complexidade desnecessária.
+
+## 5.1 Contador de respostas
+
+Audite toda a lógica de:
+
+- Criação de respostas.
+- Exclusão de respostas.
+- Exclusão do comentário pai.
+- Moderação.
+- Atualização de `reply_count`.
+
+O contador não pode ser considerado confiável apenas porque foi executado um `increment(1)` ou `increment(-1)`.
+
+Avalie as alternativas:
+
+- Transações Firestore.
+- Operações idempotentes.
+- Soft delete.
+- Recontagem a partir dos documentos existentes.
+- Backend confiável para operações que precisem de consistência adicional.
+
+Escolha a alternativa mais adequada à arquitetura atual.
+
+Requisitos:
+
+- Não permitir contadores negativos.
+- Não permitir duplicação de respostas.
+- Não incrementar novamente em uma repetição da mesma operação.
+- Não decrementar quando uma resposta inexistente for excluída.
+- Não permitir manipulação direta pelo cliente.
+- Garantir que o contador corresponda à quantidade real de respostas válidas.
+
+Se uma garantia absoluta exigir backend futuro, implemente a melhor solução segura compatível com a infraestrutura atual e documente a limitação restante.
+
+## 5.2 Comentários órfãos
+
+Defina um comportamento consistente para exclusão de comentário pai.
+
+Avalie:
+
+**Opção A — Soft delete**
+
+Manter o documento pai com estado de removido e preservar as respostas, exibindo uma indicação de que o comentário original foi removido.
+
+**Opção B — Exclusão em cascata controlada**
+
+Remover respostas associadas por uma rotina confiável, com controle de falhas e operações idempotentes.
+
+**Opção C — Moderação com preservação da estrutura**
+
+Manter a estrutura e ocultar o conteúdo removido, evitando referências quebradas.
+
+Escolha uma estratégia coerente com o NANQUIM.
+
+Não implemente exclusão em cascata diretamente no cliente se isso permitir deixar respostas órfãs em caso de interrupção.
+
+Verifique também:
+
+- Exclusão de resposta.
+- Exclusão de pai.
+- Exclusão de obra.
+- Exclusão de capítulo.
+- Moderação administrativa.
+- Paginação após exclusões.
+- Contadores após exclusões.
+
+Atualize `docs/SECURITY.md` e a documentação técnica pertinente.
+
+---
+
+# 6. COMENTÁRIOS DE DEMONSTRAÇÃO E VISITANTES
+
+O relatório identificou:
+
+`effectiveUid = 'guest'`
+
+Visitantes podem criar, curtir, editar e excluir comentários localmente.
+
+Audite essa decisão.
+
+Determine claramente a diferença entre:
+
+- Comentários locais de demonstração.
+- Comentários persistidos no Firestore.
+- Comentários de usuários autenticados.
+- Comentários de visitantes.
+
+Verifique:
+
+1. Se comentários de visitantes são realmente locais.
+2. Se não são enviados ao Firestore como se fossem de um usuário real.
+3. Se não existe colisão de identidade entre diferentes visitantes.
+4. Se comentários locais não aparecem em contas de outros usuários.
+5. Se a exclusão do armazenamento local não interfere no conteúdo real.
+6. Se uma pessoa consegue se passar por outro usuário modificando o `effectiveUid`.
+7. Se a interface deixa claro quando a interação é apenas demonstrativa.
+
+Não transforme o modo demonstração em um sistema de comentários anônimo público.
+
+Não misture dados locais e dados remotos.
+
+### Decisão de produto
+
+Mantenha a experiência das seis obras de demonstração funcionando.
+
+Caso seja necessário limitar a interação dos visitantes, prefira uma solução clara e consistente:
+
+- Visitantes podem visualizar comentários.
+- Interações locais ficam identificadas como demonstração.
+- Operações persistentes exigem autenticação quando aplicável.
+
+Não introduza bloqueios de leitura nas seis obras por causa dessa mudança.
+
+---
+
+# 7. PAGINAÇÃO DE CAPÍTULOS — ESCALA E PRECISÃO
+
+O relatório indicou que busca e filtros de capítulos trabalham somente sobre os lotes carregados.
+
+O comportamento atual precisa ser avaliado antes de qualquer mudança.
+
+Examine:
+
+- `listChaptersBySeriesPage`
+- `SeriesDetailView.tsx`
+- Consultas Firestore.
+- Índices compostos.
+- Controle de cursor.
+
+## 7.1 Busca
+
+Determine se a busca atual é:
+
+- Busca somente nos capítulos carregados.
+- Busca em todos os capítulos da obra.
+- Busca remota no Firestore.
+
+Não apresente uma busca parcial como se fosse uma busca completa.
+
+Se a busca só atuar sobre os capítulos carregados, deixe isso explícito na interface.
+
+Avalie uma solução de busca remota escalável sem introduzir serviços pagos desnecessários.
+
+Não tente simular busca textual completa do Firestore utilizando filtros que ele não suporta.
+
+Se a busca completa exigir outro mecanismo, documente a necessidade.
+
+## 7.2 Filtros
+
+Verifique:
+
+- Todos.
+- Não iniciados.
+- Em andamento.
+- Concluídos.
+- Ordem crescente.
+- Ordem decrescente.
+
+Os filtros devem respeitar o conjunto de capítulos realmente consultado.
+
+Evite resultados que pareçam completos quando ainda existem capítulos não carregados.
+
+## 7.3 Paginação
+
+Teste com:
+
+- Obra sem capítulos.
+- Obra com poucos capítulos.
+- Obra com mais de 40 capítulos.
+- Obra com centenas de capítulos.
+- Exclusão de capítulo durante a paginação.
+- Inserção de capítulo entre consultas.
+- Mudança de ordenação.
+- Mudança de filtro.
+
+Garanta que o cursor seja reiniciado quando necessário e que não haja duplicação ou omissão indevida.
+
+---
+
+# 8. PAGINAÇÃO E CONCORRÊNCIA DOS COMENTÁRIOS
+
+Examine especialmente a ordenação por:
+
+- Recentes.
+- Melhores.
+
+A ordenação por `likes_count` é dinâmica.
+
+Isso significa que um comentário pode mudar de posição enquanto o usuário percorre as páginas.
+
+Verifique se o sistema apresenta comportamento consistente diante dessa alteração.
+
+Requisitos:
+
+- Desempate determinístico.
+- Paginação por cursor real.
+- Filtros executados no Firestore antes do limite.
+- Separação entre discussão geral e discussão de capítulo.
+- Proteção contra respostas fora de ordem.
+- Proteção contra requisições antigas sobrescrevendo estados novos.
+- Reset dos estados ao trocar de obra ou capítulo.
+
+Se necessário, utilize uma estratégia de paginação que reduza saltos e duplicações.
+
+Não prometa consistência absoluta de uma listagem dinâmica se a ordenação puder mudar durante a navegação.
+
+Documente as limitações inevitáveis.
+
+---
+
+# 9. AUDITORIA COMPLETA DAS SEIS OBRAS DE DEMONSTRAÇÃO
+
+As seis obras de demonstração precisam continuar funcionando.
+
+O relatório anterior verificou:
+
+- 6 obras.
+- 21 capítulos.
+- 198 páginas.
+- 198 URLs únicas.
+- Nenhuma duplicação.
+- 186 SVGs.
+- 12 assets de imagem.
+
+Agora valide o comportamento no aplicativo.
+
+Para cada obra:
+
+1. Abrir a página de detalhes.
+2. Verificar capa.
+3. Verificar título.
+4. Verificar sinopse.
+5. Verificar autores.
+6. Verificar metadados.
+7. Abrir a lista de capítulos.
+8. Iniciar leitura.
+9. Avançar páginas.
+10. Voltar páginas.
+11. Trocar capítulo.
+12. Testar os modos de leitura aplicáveis.
+13. Testar a retomada.
+14. Abrir comentários.
+15. Testar a separação de comentários gerais e de capítulo.
+
+Verifique também todas as 198 páginas:
+
+- URL válida.
+- SVG válido.
+- Imagem carregada.
+- Dimensões corretas.
+- Ausência de imagens quebradas.
+- Ausência de conteúdo repetido por erro de referência.
+- Ausência de sobreposição ou distorção.
+
+Se houver ferramenta de navegador disponível, faça inspeção visual real.
+
+Não aprove a renderização visual apenas por validar o XML dos SVGs.
+
+Preserve as seis arquiteturas visuais distintas já criadas.
+
+---
+
+# 10. AUDITORIA COMPLETA DO LEITOR
+
+Examine `ReaderEngine.tsx` e todos os componentes envolvidos.
+
+Valide os modos:
+
+- Página única.
+- Página dupla.
+- Direita para esquerda.
+- Esquerda para direita.
+- Webtoon vertical.
+
+Teste:
+
+- Desktop.
+- Tablet.
+- Celular.
+- Larguras abaixo de 768px.
+- Mudança de orientação.
+- Capa isolada.
+- Capítulo com uma página.
+- Capítulo com muitas páginas.
+- Imagem quebrada.
+- Carregamento lento.
+- Falha temporária de rede.
+
+## 10.1 Retomada
+
+Confirme que o progresso salvo corresponde à posição real.
+
+Para Webtoon, verifique `scroll_position`.
+
+Para modos paginados, verifique `page_index`.
+
+Teste:
+
+- Fechar e reabrir.
+- Atualizar a página.
+- Trocar capítulo.
+- Usar Voltar e Avançar.
+- Sair e entrar novamente.
+- Alternar dispositivo.
+
+## 10.2 Salvamento
+
+Audite:
+
+- Debounce de 500 ms.
+- Flush ao sair.
+- Flush ao trocar capítulo.
+- Flush ao fechar leitor.
+- Operações simultâneas.
+- Erros de rede.
+- Falhas de autenticação.
+- Escritas fora de ordem.
+
+Uma operação antiga não pode sobrescrever um progresso mais recente.
+
+## 10.3 Gavetas internas
+
+Testar:
+
+- Gaveta de capítulos.
+- Gaveta sobre a obra.
+- Gaveta de comentários.
+- Painel lateral desktop.
+- Bottom sheet mobile.
+
+Abrir e fechar essas interfaces não pode alterar a página ou posição atual do leitor.
+
+## 10.4 Teclado
+
+Verificar:
+
+- Setas.
+- Esc.
+- Atalhos definidos.
+- Ctrl+C.
+- Ctrl+V.
+- Ctrl+A.
+- Cmd em macOS.
+- Elementos INPUT.
+- Elementos TEXTAREA.
+- Elementos SELECT.
+
+O leitor não pode interceptar atalhos nativos de forma indevida.
+
+---
+
+# 11. ROTAS, LINKS DIRETOS E NAVEGAÇÃO
+
+Testar todas as rotas relevantes.
+
+Principalmente:
+
+`#/series/:seriesId`
+
+`#/reader/:seriesId/:chapterId/:page`
+
+Verificar:
+
+- URLs válidas.
+- IDs inválidos.
+- IDs inexistentes.
+- Caracteres codificados.
+- `decodeURIComponent`.
+- Página zero.
+- Página negativa.
+- Página acima do total.
+- Capítulo inexistente.
+- Obra inexistente.
+
+Testar o histórico:
+
+1. Abrir obra.
+2. Abrir leitor.
+3. Trocar capítulo.
+4. Voltar à obra.
+5. Avançar ao leitor.
+6. Atualizar o navegador.
+
+A URL e o conteúdo exibido precisam permanecer sincronizados.
+
+Não permitir que uma URL malformada quebre a aplicação.
+
+---
+
+# 12. SEGURANÇA ADMINISTRATIVA E REGRAS DO FIREBASE
+
+Audite a autorização real.
+
+Verifique se o usuário administrativo é reconhecido e autorizado no backend.
+
+Não dependa apenas de:
+
+- E-mail no frontend.
+- Variável local.
+- Estado React.
+- Rota escondida.
+- Botão invisível.
+- Campo editável pelo navegador.
+
+Verifique:
+
+- Regras Firestore.
+- Regras Storage.
+- Permissões de moderadores.
+- Permissões administrativas.
+- Escrita em documentos protegidos.
+- Acesso a informações privadas.
+- Integridade de campos.
+- Validação de IDs e referências.
+
+Faça testes negativos: tente realizar operações que devem ser proibidas.
+
+O teste só passa quando a operação é efetivamente negada.
+
+Não altere as regras para permitir acesso durante a execução dos testes.
+
+---
+
+# 13. SEGURANÇA DAS IMAGENS E ARQUITETURA FUTURA
+
+A entrega atual ainda utiliza `getDownloadURL()`.
+
+Não implemente agora um proxy pago ou migração para Blaze.
+
+Mas conclua uma análise técnica mais profunda.
+
+Verifique:
+
+- Como as URLs são criadas.
+- Onde são armazenadas.
+- Quem pode ler os documentos que contêm essas URLs.
+- Se os tokens podem ser reutilizados.
+- Se o Storage bloqueia acessos diretos sem autorização.
+- Se URLs antigas continuam funcionando.
+- Se existe exposição de caminhos internos.
+- Se há possibilidade de reutilização de URL por usuários não autorizados.
+
+Documente separadamente:
+
+### Estado atual
+
+O que está protegido e o que não está.
+
+### Limitação
+
+Por que remover botões de download não impede extração de imagens já entregues ao navegador.
+
+### Arquitetura futura
+
+Compare:
+
+1. Firebase Storage com `getDownloadURL()`.
+2. Cloud Functions v2 autenticadas.
+3. Cloud Run como proxy autenticado.
+4. Signed URLs V4 com validade curta.
+
+Avalie segurança, custos, escalabilidade, complexidade e compatibilidade.
+
+Não prometa proteção absoluta contra screenshots, DevTools ou captura de respostas de rede.
+
+A documentação deve deixar claro que qualquer imagem exibida no navegador pode ser capturada por alguém com conhecimento técnico e acesso ao dispositivo.
+
+Não ative Blaze e não crie recursos pagos.
+
+---
+
+# 14. PERFORMANCE E RESILIÊNCIA
+
+Teste o comportamento com conexão lenta e falhas temporárias.
+
+Verifique:
+
+- Carregamento das imagens.
+- Requisições repetidas.
+- Consultas excessivas.
+- Listeners.
+- Observers.
+- Timers.
+- Memória do leitor.
+- DOM no Webtoon.
+- Paginação.
+- Salvamento de progresso.
+- Carregamento das obras.
+- Tratamento de erros.
+
+Garanta:
+
+- Indicadores de carregamento.
+- Mensagens de erro claras.
+- Possibilidade de tentar novamente.
+- Ausência de travamentos.
+- Ausência de duplicação de requisições.
+- Limpeza de recursos ao desmontar componentes.
+
+Não introduza bibliotecas pesadas para resolver problemas simples.
+
+---
+
+# 15. AUTOMAÇÃO DOS TESTES DE NAVEGADOR
+
+Se o ambiente disponibilizar Playwright, Cypress ou outra ferramenta adequada, aproveite a infraestrutura existente.
+
+Não instale várias ferramentas concorrentes.
+
+Prefira uma única solução.
+
+Crie ou complete testes automatizados para:
+
+### Fluxo principal
+
+- Abrir catálogo.
+- Abrir uma das seis obras.
+- Visualizar detalhes.
+- Iniciar leitura.
+- Avançar página.
+- Abrir gaveta de capítulos.
+- Trocar capítulo.
+- Abrir comentários.
+- Fechar comentários.
+- Retornar à obra.
+
+### Fluxo de retomada
+
+- Abrir capítulo.
+- Avançar até uma página conhecida.
+- Recarregar.
+- Confirmar retomada.
+- Sair.
+- Retornar.
+- Confirmar posição.
+
+### Fluxo de comentários
+
+- Criar comentário.
+- Responder.
+- Curtir.
+- Remover curtida.
+- Revelar spoiler.
+- Editar comentário próprio.
+- Excluir comentário próprio.
+- Carregar mais.
+
+### Fluxo de navegação
+
+- Abrir URL direta.
+- Atualizar.
+- Voltar.
+- Avançar.
+- Abrir nova aba.
+
+### Responsividade
+
+- Desktop.
+- Tablet.
+- Celular.
+
+Se não houver navegador automatizado disponível, não simule a execução. Entregue os testes criados e indique os testes que exigem execução manual.
+
+---
+
+# 16. REVISÃO FINAL DOS ÍNDICES E REGRAS
+
+Antes de considerar o Firebase pronto:
+
+Examine cada consulta Firestore e compare com os índices.
+
+Verifique:
+
+- Campos de filtro.
+- Campos de ordenação.
+- Desempates.
+- Combinações de filtros.
+- Consultas de comentários.
+- Consultas de respostas.
+- Consultas de capítulos.
+- Paginação por cursor.
+
+Confirme se os 13 índices continuam suficientes e corretos.
+
+Não mantenha índices desnecessários sem justificativa.
+
+Não remova índices que ainda são utilizados.
+
+Valide:
+
+- `firestore.rules`
+- `storage.rules`
+- `firestore.indexes.json`
+- `firebase.json`
+
+Atualize os testes estáticos se as regras forem alteradas.
+
+Execute novamente as 40 invariantes ou a quantidade final correspondente.
+
+---
+
+# 17. BUILD, LINT E VALIDAÇÕES FINAIS
+
+Execute todos os comandos disponíveis e pertinentes.
+
+No mínimo:
+
+`npm run lint`
+
+`npm run lint:rules`
+
+`npx tsc --noEmit`
+
+`npx tsx firestore.rules.test.ts`
+
+Validação JSON:
+
+- `firebase.json`
+- `firestore.indexes.json`
+- `firebase-blueprint.json`
+
+Execute também:
+
+- Build de produção.
+- Testes unitários.
+- Testes de integração.
+- Testes no emulador.
+- Testes de navegador.
+- Verificação de imports não utilizados.
+- Busca de resíduos de download/offline.
+- Auditoria das seis obras e das 198 páginas.
+
+Não execute comandos destrutivos.
+
+Não faça deploy.
+
+Se algum comando não estiver disponível, registre a limitação.
+
+---
+
+# 18. PREPARAÇÃO CONTROLADA PARA DEPLOY
+
+Ao terminar a auditoria, avalie se o projeto está pronto para publicar as regras e índices.
+
+**Não execute o deploy.**
+
+Prepare um checklist de publicação:
+
+- Projeto Firebase correto.
+- Conta autenticada.
+- Projeto selecionado.
+- Regras revisadas.
+- Índices revisados.
+- Storage Rules revisadas.
+- Backup ou estratégia de recuperação.
+- Testes no emulador aprovados.
+- Ausência de mudanças não revisadas.
+- Compatibilidade com os dados atuais.
+
+Identifique o projeto configurado no Firebase e confirme se ele corresponde ao ambiente esperado.
+
+O projeto indicado no relatório anterior é:
+
+`yomi-comics`
+
+Não presuma que esse projeto continua selecionado. Verifique a configuração atual.
+
+Prepare o comando:
+
+`firebase deploy --only firestore:rules,firestore:indexes,storage`
+
+Mas não o execute.
+
+Apresente também os riscos de publicar cada conjunto de regras.
+
+---
+
+# 19. PAGAMENTOS E ASSINATURAS — CONTINUAM FORA DO ESCOPO
+
+Não implementar nesta fase:
+
+- Pagamentos.
+- Checkout.
+- Gateway.
+- Assinatura recorrente.
+- Planos comerciais.
+- Cobrança.
+- Webhooks financeiros.
+- Bloqueios comerciais de capítulos.
+
+As seis obras de demonstração devem continuar funcionando.
+
+A arquitetura pode ser preparada para integração futura, mas não deve existir implementação financeira nesta etapa.
+
+---
+
+# 20. RELATÓRIO TÉCNICO FINAL
+
+Ao concluir, gere um relatório detalhado e objetivo.
+
+## A. Resumo executivo
+
+Informe o que foi validado e o estado geral do NANQUIM.
+
+## B. Problemas encontrados
+
+Para cada problema:
+
+- Arquivo.
+- Função.
+- Descrição.
+- Gravidade.
+- Impacto.
+- Evidência.
+
+## C. Correções implementadas
+
+Informe:
+
+- Arquivos modificados.
+- Problema corrigido.
+- Solução adotada.
+- Justificativa.
+- Teste que confirmou a correção.
+
+## D. Firebase Emulator Suite
+
+Informe:
+
+- Se foi configurado.
+- Se foi executado.
+- Quais emuladores foram usados.
+- Quais testes passaram.
+- Quais falharam.
+- Quais ficaram pendentes.
+
+## E. Testes de navegador
+
+Informe:
+
+- Ferramenta utilizada.
+- Navegadores e dimensões testadas.
+- Fluxos executados.
+- Resultados.
+- Problemas visuais ou funcionais.
+
+## F. Integridade de dados
+
+Informe o resultado dos testes de:
+
+- Comentários.
+- Respostas.
+- Curtidas.
+- `reply_count`.
+- Exclusões.
+- Paginação.
+- Progresso.
+- Favoritos.
+- Dados das seis obras.
+
+## G. Segurança
+
+Informe:
+
+- Firestore Rules.
+- Storage Rules.
+- Permissões administrativas.
+- Acesso de visitantes.
+- URLs de imagens.
+- Riscos remanescentes.
+
+## H. Performance
+
+Informe os gargalos identificados e as correções realizadas.
+
+## I. Firebase e publicação
+
+Informe se as regras e índices estão prontos para deploy.
+
+Não execute a publicação.
+
+## J. Pendências
+
+Classifique cada uma como:
+
+- Crítica.
+- Alta.
+- Média.
+- Baixa.
+
+Explique o impacto de cada pendência.
+
+## K. Classificação final
+
+Escolha somente uma:
+
+- Aprovado para publicação das regras e índices.
+- Aprovado com ressalvas.
+- Não aprovado.
+
+Justifique tecnicamente.
+
+---
+
+# 21. CRITÉRIOS DE ACEITAÇÃO
+
+A etapa somente poderá ser considerada aprovada se:
+
+1. As seis obras continuarem funcionando.
+2. As 198 páginas continuarem válidas e visualmente verificadas.
+3. O leitor funcionar nos modos implementados.
+4. A retomada de leitura for consistente.
+5. As rotas e o histórico do navegador funcionarem.
+6. A paginação não apresentar falhas conhecidas.
+7. Comentários gerais e de capítulo estiverem isolados.
+8. Curtidas não puderem ser duplicadas.
+9. Respostas não puderem ser injetadas entre obras ou capítulos.
+10. `reply_count` tiver comportamento consistente ou limitação explicitamente documentada.
+11. Exclusões não deixarem inconsistências silenciosas.
+12. Visitantes não puderem se passar por usuários autenticados.
+13. Regras do Firebase negarem operações não autorizadas.
+14. Storage não expuser permissões indevidas.
+15. Não existir funcionalidade de download ou leitura offline.
+16. Build, TypeScript e lint estiverem aprovados.
+17. Testes reais disponíveis tiverem sido executados.
+18. Pendências não executáveis estiverem identificadas.
+19. Não houver deploy sem autorização.
+20. Nenhuma funcionalidade financeira tiver sido implementada.
+
+**A prioridade absoluta é garantir que o NANQUIM funcione corretamente, preserve os dados e tenha uma base técnica confiável antes da publicação.**
+
+Não faça mudanças cosméticas desnecessárias.
+
+Não declare aprovação por conveniência.
+
+Trabalhe com evidências, testes reproduzíveis e correções justificadas.

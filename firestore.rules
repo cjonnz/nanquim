@@ -218,13 +218,14 @@ service cloud.firestore {
           'id', 'series_id', 'user_id', 'username', 'content', 'is_spoiler', 'status', 'created_at'
         ])
         && data.keys().hasOnly([
-          'id', 'series_id', 'chapter_id', 'user_id', 'username', 'user_avatar',
-          'content', 'is_spoiler', 'status', 'moderation_note', 'likes_count',
+          'id', 'series_id', 'chapter_id', 'parent_comment_id', 'user_id', 'username', 'user_avatar',
+          'content', 'is_spoiler', 'status', 'moderation_note', 'likes_count', 'reply_count',
           'created_at', 'updated_at'
         ])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && data.series_id is string && data.series_id.size() >= 1 && data.series_id.size() <= 128
         && (!('chapter_id' in data) || data.chapter_id == null || (data.chapter_id is string && data.chapter_id.size() <= 128))
+        && (!('parent_comment_id' in data) || data.parent_comment_id == null || (data.parent_comment_id is string && data.parent_comment_id.size() >= 1 && data.parent_comment_id.size() <= 128))
         && data.user_id is string && data.user_id.size() >= 1 && data.user_id.size() <= 128
         && data.username is string && data.username.size() >= 3 && data.username.size() <= 24
         && (!('user_avatar' in data) || (data.user_avatar is string && data.user_avatar.size() <= 800))
@@ -233,6 +234,7 @@ service cloud.firestore {
         && data.status in ['VISIBLE', 'HIDDEN', 'DELETED']
         && (!('moderation_note' in data) || (data.moderation_note is string && data.moderation_note.size() <= 300))
         && (!('likes_count' in data) || (data.likes_count is number && data.likes_count >= 0))
+        && (!('reply_count' in data) || (data.reply_count is number && data.reply_count >= 0))
         && data.created_at is string && data.created_at.size() <= 40
         && (!('updated_at' in data) || (data.updated_at is string && data.updated_at.size() <= 40));
     }
@@ -321,14 +323,17 @@ service cloud.firestore {
           'id', 'user_id', 'series_id', 'chapter_id', 'page', 'total_pages',
           'percentage', 'scroll_position', 'reading_mode', 'completed', 'last_read_at'
         ])
-        && data.id is string && data.id.size() <= 128
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && data.user_id == request.auth.uid
-        && data.series_id is string && data.series_id.size() <= 128
-        && data.chapter_id is string && data.chapter_id.size() <= 128
+        && data.series_id is string && data.series_id.size() >= 1 && data.series_id.size() <= 128
+        && data.chapter_id is string && data.chapter_id.size() >= 1 && data.chapter_id.size() <= 128
         && data.page is number && data.page >= 1
         && data.total_pages is number && data.total_pages >= 0
         && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
-        && data.completed is bool;
+        && (!('scroll_position' in data) || data.scroll_position == null || (data.scroll_position is number && data.scroll_position >= 0 && data.scroll_position <= 1))
+        && (!('reading_mode' in data) || data.reading_mode == null || data.reading_mode in ['LTR', 'RTL', 'DOUBLE_PAGE', 'WEBTOON'])
+        && data.completed is bool
+        && data.last_read_at is string && data.last_read_at.size() <= 40;
     }
 
     function isValidCollection(data) {
@@ -590,28 +595,48 @@ service cloud.firestore {
     match /readingProgress/{progressId} {
       allow get: if isValidId(progressId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow create, update: if isValidId(progressId) && isVerifiedUser() && isValidReadingProgress(incoming());
+      allow create: if isValidId(progressId) && isVerifiedUser() && isValidReadingProgress(incoming());
+      allow update: if isValidId(progressId)
+        && isVerifiedUser()
+        && existing().user_id == request.auth.uid
+        && isValidReadingProgress(incoming())
+        && incoming().user_id == existing().user_id;
       allow delete: if isValidId(progressId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /bookmarks/{bookmarkId} {
       allow get: if isValidId(bookmarkId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow create, update: if isValidId(bookmarkId) && isVerifiedUser() && isValidBookmark(incoming());
+      allow create: if isValidId(bookmarkId) && isVerifiedUser() && isValidBookmark(incoming());
+      allow update: if isValidId(bookmarkId)
+        && isVerifiedUser()
+        && existing().user_id == request.auth.uid
+        && isValidBookmark(incoming())
+        && incoming().user_id == existing().user_id;
       allow delete: if isValidId(bookmarkId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /pageNotes/{noteId} {
       allow get: if isValidId(noteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow create, update: if isValidId(noteId) && isVerifiedUser() && isValidPageNote(incoming());
+      allow create: if isValidId(noteId) && isVerifiedUser() && isValidPageNote(incoming());
+      allow update: if isValidId(noteId)
+        && isVerifiedUser()
+        && existing().user_id == request.auth.uid
+        && isValidPageNote(incoming())
+        && incoming().user_id == existing().user_id;
       allow delete: if isValidId(noteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /collections/{collectionId} {
       allow get: if isValidId(collectionId) && (resource.data.is_public == true || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
       allow list: if resource.data.is_public == true || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
-      allow create, update: if isValidId(collectionId) && isVerifiedUser() && isValidCollection(incoming());
+      allow create: if isValidId(collectionId) && isVerifiedUser() && isValidCollection(incoming());
+      allow update: if isValidId(collectionId)
+        && isVerifiedUser()
+        && existing().user_id == request.auth.uid
+        && isValidCollection(incoming())
+        && incoming().user_id == existing().user_id;
       allow delete: if isValidId(collectionId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
@@ -621,8 +646,22 @@ service cloud.firestore {
       allow create: if isValidId(commentId)
         && isVerifiedUser()
         && isValidComment(incoming())
+        && incoming().id == commentId
         && incoming().user_id == request.auth.uid
-        && incoming().status == 'VISIBLE';
+        && incoming().status == 'VISIBLE'
+        && incoming().get('likes_count', 0) == 0
+        && incoming().get('reply_count', 0) == 0
+        && (
+          !('parent_comment_id' in incoming())
+          || incoming().parent_comment_id == null
+          || (
+            exists(/databases/$(database)/documents/comments/$(incoming().parent_comment_id))
+            && get(/databases/$(database)/documents/comments/$(incoming().parent_comment_id)).data.status == 'VISIBLE'
+            && get(/databases/$(database)/documents/comments/$(incoming().parent_comment_id)).data.get('parent_comment_id', null) == null
+            && get(/databases/$(database)/documents/comments/$(incoming().parent_comment_id)).data.series_id == incoming().series_id
+            && get(/databases/$(database)/documents/comments/$(incoming().parent_comment_id)).data.get('chapter_id', null) == incoming().get('chapter_id', null)
+          )
+        );
       allow update: if isValidId(commentId)
         && isValidComment(incoming())
         && (
@@ -638,8 +677,50 @@ service cloud.firestore {
             && incoming().status in ['VISIBLE', 'DELETED']
             && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'is_spoiler', 'status', 'updated_at'])
           )
+          || (
+            isVerifiedUser()
+            && existing().status == 'VISIBLE'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likes_count', 'updated_at'])
+            && (
+              (
+                incoming().likes_count == existing().get('likes_count', 0) + 1
+                && !exists(/databases/$(database)/documents/commentLikes/$(commentId + '_' + request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/commentLikes/$(commentId + '_' + request.auth.uid))
+              )
+              || (
+                incoming().likes_count == existing().get('likes_count', 0) - 1
+                && exists(/databases/$(database)/documents/commentLikes/$(commentId + '_' + request.auth.uid))
+                && !existsAfter(/databases/$(database)/documents/commentLikes/$(commentId + '_' + request.auth.uid))
+              )
+            )
+          )
+          || (
+            isVerifiedUser()
+            && existing().status == 'VISIBLE'
+            && existing().get('parent_comment_id', null) == null
+            && incoming().diff(existing()).affectedKeys().hasOnly(['reply_count', 'updated_at'])
+            && (
+              incoming().reply_count == existing().get('reply_count', 0) + 1
+              || incoming().reply_count == existing().get('reply_count', 0) - 1
+            )
+          )
         );
       allow delete: if isValidId(commentId) && (isModerator() || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
+    }
+
+    match /commentLikes/{likeId} {
+      allow get: if isValidId(likeId) && isVerifiedUser() && (resource == null || resource.data.user_id == request.auth.uid);
+      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create: if isValidId(likeId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['comment_id', 'user_id', 'created_at'])
+        && incoming().keys().hasOnly(['comment_id', 'user_id', 'created_at'])
+        && incoming().user_id == request.auth.uid
+        && likeId == incoming().comment_id + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/comments/$(incoming().comment_id))
+        && get(/databases/$(database)/documents/comments/$(incoming().comment_id)).data.status == 'VISIBLE';
+      allow delete: if isValidId(likeId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow update: if false;
     }
 
     match /reports/{reportId} {
@@ -706,7 +787,8 @@ service cloud.firestore {
         && incoming().keys().hasAll(['suggestion_id', 'user_id', 'created_at'])
         && incoming().keys().hasOnly(['suggestion_id', 'user_id', 'created_at'])
         && incoming().user_id == request.auth.uid
-        && voteId == incoming().suggestion_id + '_' + request.auth.uid;
+        && voteId == incoming().suggestion_id + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/suggestions/$(incoming().suggestion_id));
       allow delete: if isValidId(voteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow update: if false;
     }

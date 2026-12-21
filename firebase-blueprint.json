@@ -139,14 +139,28 @@
         "id": { "type": "string", "maxLength": 128 },
         "series_id": { "type": "string", "maxLength": 128 },
         "chapter_id": { "type": "string", "maxLength": 128 },
+        "parent_comment_id": { "type": "string", "maxLength": 128 },
         "user_id": { "type": "string", "maxLength": 128 },
         "username": { "type": "string", "maxLength": 24 },
         "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
         "is_spoiler": { "type": "boolean" },
         "status": { "type": "string", "enum": ["VISIBLE", "HIDDEN", "DELETED"] },
+        "likes_count": { "type": "number" },
+        "reply_count": { "type": "number" },
         "created_at": { "type": "string", "format": "date-time" }
       },
       "required": ["series_id", "user_id", "username", "content", "status", "created_at"]
+    },
+    "CommentLike": {
+      "title": "CommentLike",
+      "description": "Per-user comment like deduplication doc ({commentId}_{uid}).",
+      "type": "object",
+      "properties": {
+        "comment_id": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["comment_id", "user_id", "created_at"]
     },
     "ReportItem": {
       "title": "ReportItem",
@@ -376,7 +390,11 @@
     },
     "/comments/{commentId}": {
       "schema": { "$ref": "#/entities/CommentItem" },
-      "description": "Series and chapter reader comments."
+      "description": "Series and chapter reader comments with 1-level replies."
+    },
+    "/commentLikes/{likeId}": {
+      "schema": { "$ref": "#/entities/CommentLike" },
+      "description": "Per-user comment like deduplication doc ({commentId}_{uid})."
     },
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/ReportItem" },

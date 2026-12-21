@@ -1,0 +1,1179 @@
+# NANQUIM — AUDITORIA E REESTRUTURAÇÃO DA EXPERIÊNCIA EDITORIAL, LEITOR, CAPÍTULOS, COMENTÁRIOS E PROTEÇÃO DE CONTEÚDO
+
+## 1. MISSÃO
+
+Quero que você realize uma auditoria técnica e visual aprofundada do projeto NANQUIM e, depois, implemente uma reformulação criteriosa da experiência de navegação e leitura.
+
+Repositório:
+https://github.com/cjonnz/nanquim
+
+Não quero uma simples atualização estética.
+
+Quero revisar como o usuário entra em uma obra, entende suas informações, encontra capítulos, começa a ler, continua de onde parou, navega entre capítulos e participa das discussões.
+
+Também quero eliminar completamente a possibilidade de baixar capítulos ou obras pela interface do NANQUIM.
+
+A plataforma deve funcionar como uma biblioteca digital de leitura online, não como um site de distribuição de arquivos.
+
+Sua prioridade deve ser qualidade de produto, organização, consistência visual e funcionamento real.
+
+## 2. REGRA PRINCIPAL DE DESIGN
+
+O NANQUIM não pode parecer uma interface genérica criada automaticamente por inteligência artificial.
+
+Não quero:
+- Design de dashboard genérico.
+- Excesso de cartões dentro de cartões.
+- Gradientes em praticamente todos os elementos.
+- Botões com aparência de demonstração.
+- Efeitos holográficos.
+- Brilhos artificiais.
+- Animações excessivas.
+- Elementos decorativos sem função.
+- Textos genéricos e artificiais.
+- Badges em todos os lugares.
+- Ícones usados apenas para preencher espaços.
+- Carrosséis automáticos sem necessidade.
+- Componentes visualmente exagerados.
+- Repetição de padrões em todas as seções.
+- Aparência de template de startup ou produto SaaS.
+
+Não tente impressionar com quantidade de efeitos.
+
+Quero uma interface que pareça ter sido projetada por uma equipe experiente de produto editorial, com decisões visuais conscientes.
+
+### Direção visual desejada
+
+O NANQUIM deve preservar sua identidade própria, mas amadurecer visualmente.
+
+Utilizar:
+
+- Tipografia bem escolhida.
+- Hierarquia visual clara.
+- Espaçamento consistente.
+- Capas como protagonistas.
+- Informações editoriais organizadas.
+- Cores de destaque usadas com moderação.
+- Fundos limpos.
+- Divisórias discretas.
+- Componentes compactos e funcionais.
+- Animações somente quando melhorarem a compreensão ou a navegação.
+
+O vermelho-laca deve continuar sendo uma cor de identidade, não uma cor aplicada em todos os componentes.
+
+O dourado deve ser reservado para situações pontuais.
+
+A textura Washi pode permanecer como elemento de identidade, desde que seja muito discreta e não prejudique a leitura.
+
+Não é necessário remover toda a personalidade visual. É necessário retirar o excesso.
+
+### Revisar especialmente
+
+- src/index.css
+- src/components/ui/EditorialCard.tsx
+- src/components/ui/EditorialCover.tsx
+- src/components/views/HomeView.tsx
+- src/components/views/SeriesDetailView.tsx
+- src/components/reader/ReaderEngine.tsx
+- src/components/reader/ChapterCommentsSection.tsx
+- src/App.tsx
+
+Investigue também outros arquivos que participem desses fluxos.
+
+Não altere a identidade visual sem primeiro explicar quais elementos serão preservados e quais serão simplificados.
+
+## 3. REFERÊNCIAS DE PRODUTO
+
+Pesquise e utilize como referências funcionais:
+
+### GlobalComix
+https://globalcomix.com/
+
+Referência do leitor:
+https://globalcomix.com/news/details/601/introducing-the-all-new-globalcomix-web-reader
+
+Referência do Reader V3:
+https://globalcomix.com/news/details/177/announcing-globalcomix-reader-v3
+
+Referência do Reader V4:
+https://globalcomix.com/news/details/256/announcing-globalcomix-reader-v4
+
+Referência de comentários dentro do leitor:
+https://globalcomix.com/news/details/182/announcing-in-reader-comments-reactions
+
+Aproveitar:
+- Leitor com poucos elementos.
+- Controles que aparecem quando necessários.
+- Painel de informações da obra.
+- Navegação entre lançamentos.
+- Comentários integrados à leitura.
+- Página única.
+- Página dupla.
+- Rolagem vertical.
+- Progresso de leitura.
+- Biblioteca pessoal.
+
+### WEBTOON
+https://www.webtoons.com/
+
+Referência da página de séries:
+https://m.webtoons.com/app/en/notice/detail?isNoticePage=true&noticeNo=3405
+
+Referência de gerenciamento de comentários:
+https://webtooncanvas.zendesk.com/hc/en-us/articles/48452348349332-CANVAS-Creator-Dashboard-FAQ
+
+Aproveitar:
+- Organização de episódios.
+- Ordenação do mais antigo para o mais recente.
+- Busca de episódios.
+- Comentários por episódio.
+- Ordenação por melhores e mais recentes.
+- Respostas.
+- Interações.
+- Gerenciamento de comentários.
+
+### MangaDex
+https://mangadex.org/
+
+Aproveitar:
+- Organização de capítulos.
+- Identificação da obra e do capítulo.
+- Navegação simples.
+- Configurações de leitura.
+- Preferências de leitura.
+
+Não copiar a identidade visual dessas plataformas. Utilize somente seus conceitos de experiência e organização.
+
+## 4. AUDITORIA OBRIGATÓRIA DO CÓDIGO EXISTENTE
+
+Antes de alterar arquivos, examine o código atual.
+
+Pontos de partida:
+
+- src/App.tsx
+- src/components/views/SeriesDetailView.tsx
+- src/components/reader/ReaderEngine.tsx
+- src/components/reader/ChapterCommentsSection.tsx
+- src/components/reader/ReaderModeSelector.tsx
+- src/services/yomiFirestore.ts
+- src/services/storage.ts
+- src/services/entitlements.ts
+- src/services/chapterUploadPipeline.ts
+- src/components/offline/OfflineManagerModal.tsx
+- vite.config.ts
+- firestore.rules
+- storage.rules
+- firestore.indexes.json
+- src/index.css
+
+Não presuma que o código permanece exatamente igual ao de uma auditoria anterior. Leia a versão atual.
+
+### Problemas já identificados que precisam ser reavaliados
+
+1. A lista de capítulos utiliza listChaptersBySeries(), com limite de 200, embora exista listChaptersBySeriesPage().
+2. A tela da obra não utiliza a paginação por cursor dos capítulos.
+3. O leitor carrega a lista de capítulos para navegação.
+4. A função listComments() limita os documentos antes de aplicar o filtro por capítulo.
+5. ChapterCommentsSection não oferece paginação real.
+6. A discussão da obra também não apresenta paginação.
+7. Existe listCommentsPage(), mas ela não implementa o filtro específico de série e capítulo necessário para as telas.
+8. O leitor possui recursos de retomada, mas a sincronização de rotas e posição de leitura precisa ser revisada.
+9. O modo WEBTOON percorre todas as páginas do capítulo e cria elementos de imagem para elas.
+10. O sistema possui rotinas e interface para download offline que devem ser removidas.
+
+Não considere esses pontos corrigidos sem verificar o código e testar o resultado.
+
+---
+
+# 5. NOVA ORGANIZAÇÃO DA PÁGINA DA OBRA
+
+Quero uma página de obra mais bem estruturada.
+
+A página deve apresentar as informações na ordem em que o leitor normalmente precisa delas.
+
+## 5.1 Cabeçalho da obra
+
+Apresentar:
+
+- Capa.
+- Título.
+- Títulos alternativos, quando existirem.
+- Autor.
+- Artista.
+- Formato.
+- Origem.
+- Demografia.
+- Gêneros.
+- Temas.
+- Situação de publicação.
+- Classificação indicativa.
+- Avaliação real, se houver.
+- Quantidade real de capítulos disponíveis.
+
+Não exibir todos os campos indiscriminadamente.
+
+Informações secundárias podem ficar em uma área de detalhes.
+
+A capa deve ter boa proporção e resolução.
+
+O título precisa ter hierarquia adequada.
+
+Não colocar dez badges ao redor da capa.
+
+## 5.2 Ações principais
+
+Apresentar somente as ações realmente importantes:
+
+- Começar leitura.
+- Continuar leitura.
+- Adicionar à biblioteca.
+- Favoritar.
+- Compartilhar.
+- Receber notificações de novos capítulos, quando implementado.
+
+O botão principal deve mudar conforme o progresso.
+
+Exemplos:
+
+Sem progresso:
+"Começar leitura"
+
+Com progresso:
+"Continuar leitura — Cap. 12, página 18"
+
+Com todos os capítulos disponíveis concluídos:
+"Continuar do próximo capítulo", quando existir, ou "Reler obra".
+
+Não criar botões decorativos.
+
+Não apresentar download ou leitura offline.
+
+## 5.3 Sinopse
+
+Apresentar a sinopse em uma área de leitura confortável.
+
+Se o texto for longo, utilizar expansão "Ver mais".
+
+Não reduzir excessivamente a fonte.
+
+## 5.4 Informações adicionais
+
+Organizar:
+- Autor e artista.
+- Publicação.
+- Formato.
+- Demografia.
+- Gêneros.
+- Temas.
+- Origem.
+- Classificação indicativa.
+
+Cada classificação clicável deve direcionar para sua respectiva página de descoberta, caso o módulo de taxonomia já esteja implementado.
+
+## 5.5 Capítulos
+
+A seção de capítulos deve receber atenção especial.
+
+Não quero uma lista confusa nem um painel cheio de controles pequenos.
+
+Organização sugerida:
+
+Cabeçalho:
+"Capítulos"
+
+Ações:
+- Mais antigos.
+- Mais recentes.
+- Buscar capítulo.
+- Todos.
+- Lidos.
+- Não lidos.
+
+Cada capítulo deve mostrar:
+
+- Número.
+- Título, quando existir.
+- Data de publicação.
+- Situação de leitura.
+- Progresso, quando houver.
+- Bloqueio por assinatura, quando aplicável.
+
+O item deve ser clicável de maneira clara.
+
+O botão de leitura deve abrir o capítulo correto.
+
+O sistema deve preservar a posição anterior da página da obra ao retornar do leitor, quando isso fizer sentido.
+
+### Ordenação
+
+Oferecer:
+- Mais antigos primeiro.
+- Mais recentes primeiro.
+
+Não inverter arrays de maneira que altere a fonte original ou gere resultados inconsistentes.
+
+### Busca
+
+Permitir pesquisar número e título.
+
+A busca deve funcionar sobre os capítulos disponíveis, inclusive quando a obra tiver mais de uma página de resultados.
+
+### Lidos e não lidos
+
+Manter a integração com o progresso existente.
+
+O usuário deve conseguir distinguir:
+- Não iniciado.
+- Em andamento.
+- Concluído.
+
+Não confundir capítulo marcado manualmente como lido com progresso efetivamente concluído, se o modelo atual diferenciar essas situações.
+
+---
+
+# 6. PAGINAÇÃO REAL DOS CAPÍTULOS
+
+Implementar paginação por cursor usando o Firestore.
+
+Documentação:
+https://firebase.google.com/docs/firestore/query-data/query-cursors
+
+A implementação deve respeitar:
+
+- orderBy.
+- startAfter.
+- limit.
+- DocumentSnapshot como cursor.
+- Índices compostos necessários.
+
+Utilizar lotes adequados, inicialmente entre 30 e 50 capítulos, ajustando após análise de desempenho.
+
+A tela deve possuir uma das seguintes experiências:
+
+- Botão "Carregar mais".
+- Paginação tradicional.
+- Carregamento progressivo com controle claro.
+
+Minha preferência inicial é "Carregar mais", pois deixa o usuário no controle e facilita voltar a um ponto conhecido.
+
+Requisitos:
+
+1. Não carregar 200 capítulos de uma vez.
+2. Não carregar todos os capítulos do catálogo.
+3. Não repetir capítulos entre páginas.
+4. Não pular capítulos.
+5. Preservar a ordenação.
+6. Reiniciar o cursor quando filtros ou ordenação mudarem.
+7. Tratar erro de rede.
+8. Mostrar carregamento.
+9. Mostrar quando não existem mais resultados.
+10. Preservar a posição de rolagem.
+
+Se a obra tiver 300 capítulos, o usuário deve conseguir percorrer todos eles sem perda de registros.
+
+A função listChaptersBySeriesPage() deve ser revisada e integrada corretamente.
+
+Não criar uma segunda função de paginação sem necessidade.
+
+---
+
+# 7. DISCUSSÃO DA OBRA E COMENTÁRIOS POR CAPÍTULO
+
+O NANQUIM deve possuir dois contextos diferentes:
+
+1. Comentários gerais da obra.
+2. Comentários específicos de cada capítulo.
+
+Eles não devem ser misturados.
+
+Um comentário publicado no capítulo 10 deve aparecer na discussão do capítulo 10, não na discussão geral da obra.
+
+Um comentário geral da obra deve permanecer vinculado à obra.
+
+## 7.1 Comentários gerais
+
+Na página da obra, apresentar:
+
+- Total real de comentários.
+- Campo de publicação.
+- Comentários mais recentes.
+- Opção de ordenar por mais recentes ou mais relevantes, quando houver dados de interação confiáveis.
+- Respostas.
+- Denúncia.
+- Moderação.
+- Indicação de spoiler.
+
+## 7.2 Comentários do capítulo
+
+Na página do leitor, apresentar comentários vinculados exclusivamente ao capítulo atual.
+
+Exemplo:
+
+Obra: NANQUIM — Exemplo
+
+Capítulo: 12
+
+Discussão:
+- Comentário 1.
+- Comentário 2.
+- Resposta ao comentário 2.
+- Comentário 3.
+
+Ao abrir outro capítulo, a discussão deve mudar automaticamente para o capítulo selecionado.
+
+Não misturar comentários de capítulos diferentes.
+
+## 7.3 Paginação dos comentários
+
+Implementar paginação verdadeira.
+
+Sugestão inicial:
+
+- 20 comentários por carregamento.
+- Ordenação por data.
+- Cursor para a próxima página.
+- Botão "Carregar mais".
+
+Criar consultas específicas para:
+
+- Comentários gerais de uma obra.
+- Comentários de um capítulo específico.
+- Comentários administrativos, quando necessário.
+
+A consulta deve aplicar todos os filtros no Firestore antes do limite.
+
+Não buscar 150 comentários gerais e depois filtrar por capítulo no navegador.
+
+Isso provoca perda de comentários.
+
+A estrutura deve permitir:
+
+where('series_id', '==', seriesId)
+
+where('chapter_id', '==', chapterId)
+
+where('status', '==', 'VISIBLE')
+
+orderBy('created_at', 'desc')
+
+orderBy(documentId(), 'desc')
+
+startAfter(cursor)
+
+limit(pageSize)
+
+Adapte a consulta ao modelo real, às regras de segurança e aos índices existentes.
+
+Não copie o exemplo cegamente.
+
+## 7.4 Ordenação
+
+Criar:
+
+- Recentes.
+- Melhores, somente quando houver um sistema real de curtidas ou avaliações de comentários.
+
+Não criar ordenação "Melhores" baseada em dados inexistentes.
+
+## 7.5 Respostas
+
+Implementar respostas aos comentários.
+
+Estrutura desejada:
+
+Comentário principal:
+- Autor.
+- Avatar.
+- Data.
+- Texto.
+- Ação de responder.
+- Curtidas ou reações, caso implementadas.
+- Denunciar.
+
+Respostas:
+- Autor.
+- Data.
+- Texto.
+- Identificação de resposta.
+- Opção de responder, conforme a política definida.
+
+Não permitir profundidade ilimitada de respostas.
+
+Recomendo inicialmente:
+- Um comentário principal.
+- Respostas diretamente vinculadas a ele.
+- Sem árvores infinitas.
+
+A estrutura deve ser simples de consultar e moderar.
+
+## 7.6 Spoilers
+
+Não exibir spoilers abertamente.
+
+Quando um comentário for marcado como spoiler:
+
+- Mostrar uma indicação discreta.
+- Ocultar o texto.
+- Exibir "Revelar spoiler".
+- Mostrar o conteúdo somente após ação explícita do leitor.
+
+Não basta adicionar a palavra [SPOILER] antes do texto.
+
+## 7.7 Interações
+
+Avaliar a implementação de:
+
+- Curtir comentário.
+- Remover curtida.
+- Responder.
+- Denunciar.
+- Editar comentário próprio.
+- Excluir comentário próprio, quando permitido.
+- Ocultar ou remover por moderação.
+
+Evitar contadores manipuláveis pelo cliente.
+
+Se houver curtidas, implementar proteção contra duplicação por usuário.
+
+## 7.8 Publicação
+
+Manter:
+
+- Limite de caracteres.
+- Sanitização.
+- Proteção contra spam.
+- Moderação.
+- Identificação do usuário autenticado.
+- Validação no servidor ou nas regras apropriadas.
+
+Não confiar em username e avatar enviados pelo cliente quando puderem ser obtidos de dados confiáveis.
+
+---
+
+# 8. COMENTÁRIOS DENTRO DO LEITOR
+
+Quero aproveitar uma boa solução do GlobalComix.
+
+O leitor deve permitir abrir os comentários sem perder a posição da leitura.
+
+Comportamento desejado:
+
+1. O leitor está na página 18.
+2. Abre o botão de comentários.
+3. A discussão aparece em um painel.
+4. O usuário lê ou publica um comentário.
+5. Fecha o painel.
+6. Volta à página 18.
+
+No desktop:
+- Preferir painel lateral ou overlay organizado.
+
+No mobile:
+- Preferir painel inferior ou tela de discussão apropriada.
+
+O painel não deve ocupar a tela permanentemente.
+
+O conteúdo da obra deve continuar sendo a prioridade.
+
+Não recarregar o capítulo ao fechar os comentários.
+
+---
+
+# 9. NOVA EXPERIÊNCIA DO LEITOR
+
+O leitor já possui funcionalidades importantes.
+
+Não as remova sem justificativa.
+
+Revisar:
+
+- ReaderEngine.tsx
+- ReaderModeSelector.tsx
+- services/storage.ts
+- services/yomiFirestore.ts
+
+## 9.1 Controles
+
+Os controles devem ficar discretos.
+
+Ao abrir um capítulo:
+
+- Mostrar o conteúdo rapidamente.
+- Exibir barra superior mínima.
+- Permitir acessar configurações.
+- Permitir abrir a lista de capítulos.
+- Permitir visualizar informações da obra.
+- Permitir navegar para capítulo anterior e próximo.
+
+Ao tocar ou clicar no centro da leitura, os controles podem aparecer ou desaparecer.
+
+O comportamento deve ser consistente.
+
+## 9.2 Modos de leitura
+
+Preservar e revisar:
+
+- LTR.
+- RTL.
+- Página única.
+- Página dupla.
+- WEBTOON / rolagem vertical.
+
+O modo padrão deve respeitar o formato e a configuração da obra.
+
+## 9.3 Página única
+
+- Imagem centralizada.
+- Largura adequada à tela.
+- Zoom controlado.
+- Navegação por toque e teclado.
+- Indicador de página.
+
+## 9.4 Página dupla
+
+- Duas páginas alinhadas.
+- Respeitar direção de leitura.
+- Primeira página tratada corretamente quando a obra possui capa isolada.
+- Ajuste para telas menores.
+
+Não forçar duas páginas em celulares estreitos.
+
+## 9.5 WEBTOON
+
+A rolagem vertical precisa ser otimizada.
+
+Atualmente, o código percorre visiblePages e cria imagens para todas as páginas.
+
+Revisar esse comportamento.
+
+Implementar carregamento progressivo ou virtualização adequada.
+
+Requisitos:
+
+- Carregar imagens próximas à área visível.
+- Evitar criar centenas de elementos pesados simultaneamente.
+- Preservar proporção.
+- Evitar espaços excessivos entre páginas.
+- Manter rolagem suave.
+- Atualizar o progresso de forma consistente.
+- Restaurar a posição ao continuar a leitura.
+
+## 9.6 Retomada da leitura
+
+Esse ponto é obrigatório.
+
+Quando o usuário sair de um capítulo e retornar:
+
+- Recuperar o capítulo.
+- Recuperar a página.
+- Recuperar o modo de leitura.
+- Recuperar a posição vertical no modo WEBTOON.
+
+Não restaurar apenas o número da página e deixar o scroll no início.
+
+Salvar progresso de forma eficiente.
+
+Evitar gravar no Firestore a cada pequeno movimento de scroll.
+
+Usar debounce ou estratégia equivalente.
+
+Garantir gravação ao trocar de capítulo e sair do leitor.
+
+## 9.7 Informações dentro do leitor
+
+Criar um painel que permita consultar:
+
+- Título da obra.
+- Capítulo atual.
+- Lista de capítulos.
+- Capítulo anterior.
+- Próximo capítulo.
+- Progresso.
+- Informações essenciais da obra.
+
+Não obrigar o usuário a sair do leitor para consultar a lista de capítulos.
+
+## 9.8 Navegação e URLs
+
+Revisar completamente o fluxo de rotas em App.tsx.
+
+O projeto possui parseHashRoute() com suporte a reader, mas handleOpenReader() altera somente o estado interno.
+
+Isso precisa ser corrigido.
+
+Requisitos:
+
+- Abertura do capítulo atualiza a URL.
+- Troca de capítulo atualiza a URL.
+- Página de leitura pode ser recarregada sem perder o contexto.
+- Navegação do navegador deve funcionar.
+- Botão voltar deve retornar ao contexto correto.
+- Ao sair, retornar à obra.
+- Preservar posição da obra quando possível.
+
+Não permitir que o estado interno e a URL representem capítulos diferentes.
+
+Utilizar identificadores estáveis.
+
+Não quebrar links já existentes.
+
+---
+
+# 10. PROIBIÇÃO DE DOWNLOAD DE OBRAS
+
+ESTA É UMA REGRA INEGOCIÁVEL.
+
+O NANQUIM não deve oferecer download de capítulos ou obras aos usuários.
+
+A leitura deve acontecer dentro da plataforma, com acesso validado.
+
+### 10.1 Remover da interface
+
+Eliminar:
+
+- Botão Baixar.
+- Baixar capítulo.
+- Salvar capítulo offline.
+- Gerenciador de capítulos offline.
+- Indicador Offline.
+- Barra de progresso de download.
+- Lista de capítulos baixados.
+- Opções de exportação.
+- Download de PDF.
+- Download de ZIP.
+- Download de CBZ.
+- Download de imagens individuais.
+- Qualquer botão que ofereça salvar a obra no dispositivo.
+
+Não substituir "Baixar" por outro nome que continue realizando a mesma operação.
+
+### 10.2 Remover funcionalidades
+
+Revisar e remover com segurança:
+
+- downloadChapterOffline().
+- resolveOfflinePagesWithBlobs().
+- removeOfflineChapter(), se não houver outro uso legítimo.
+- OfflineManagerModal.tsx.
+- Banco IndexedDB de capítulos offline.
+- Cache Storage de páginas offline.
+- Estados de download em SeriesDetailView.
+- Imports e ícones de download.
+- Menus que ofereçam leitura offline.
+
+Preservar o armazenamento local de:
+- Progresso.
+- Favoritos.
+- Anotações.
+- Marcadores.
+- Preferências.
+
+Não remover dados pessoais que não estejam relacionados ao download.
+
+### 10.3 Limpeza de dados antigos
+
+Criar migração segura para limpar:
+
+- Banco yomi_offline_db.
+- Object store de capítulos.
+- Cache nanquim-offline-pages-v1.
+- Registros antigos de capítulos offline.
+
+A limpeza deve ser limitada aos dados relacionados a capítulos baixados.
+
+Não limpar indiscriminadamente todos os caches ou dados do usuário.
+
+### 10.4 PWA
+
+Revisar vite.config.ts.
+
+Manter o PWA se ele for útil para instalação e carregamento do aplicativo.
+
+Mas não armazenar imagens de capítulos para leitura offline.
+
+O cache do aplicativo pode manter:
+- HTML.
+- CSS.
+- JavaScript.
+- Ícones.
+- Fontes.
+
+Não criar estratégias CacheFirst para páginas de capítulos.
+
+Não armazenar imagens de capítulos em caches persistentes para disponibilizá-las offline.
+
+### 10.5 Proteção das imagens no Firebase
+
+Esta parte exige atenção especial.
+
+O código atual utiliza getDownloadURL() no upload das páginas e persiste image_url nos dados dos capítulos.
+
+Isso precisa ser avaliado profundamente.
+
+Uma URL de download compartilhável não deve ser tratada como proteção suficiente.
+
+O acesso ao conteúdo precisa validar:
+- Autenticação.
+- Assinatura ativa.
+- Benefício ou cortesia válida.
+- Publicação do capítulo.
+- Permissão administrativa, quando aplicável.
+
+Avaliar uma arquitetura de entrega de imagens por endpoint autenticado e autorizado, com backend confiável.
+
+O backend deve validar cada solicitação antes de entregar o conteúdo.
+
+Não deixar URLs permanentes de acesso irrestrito às páginas no banco de dados público.
+
+Não confiar apenas no botão de leitura do frontend.
+
+Não enfraquecer as Storage Rules.
+
+### 10.6 Limitação técnica obrigatória
+
+Não prometa DRM absoluto em uma aplicação web.
+
+Se uma imagem é exibida no navegador, um usuário tecnicamente habilidoso pode capturar a resposta de rede, utilizar ferramentas do navegador ou realizar capturas de tela.
+
+Portanto, a implementação deve buscar:
+- Dificultar extração automatizada.
+- Evitar URLs permanentes compartilháveis.
+- Validar acesso continuamente.
+- Limitar requisições.
+- Aplicar rate limiting.
+- Monitorar comportamento anormal.
+- Utilizar watermark individual quando apropriado.
+- Evitar disponibilizar arquivos originais ou pacotes completos.
+
+Não afirmar que impedir clique direito ou arrastar imagem protege o conteúdo.
+
+Essas medidas podem ser complementares, mas não substituem proteção no backend.
+
+Não criar sistema de download disfarçado de cache.
+
+---
+
+# 11. SEGURANÇA E ASSINATURAS
+
+Não modificar a lógica comercial do NANQUIM sem necessidade.
+
+Preservar:
+- Autenticação Google.
+- Entitlements.
+- Assinaturas.
+- Benefícios administrativos.
+- Cortesias.
+- Acesso de equipe.
+- Regras de capítulos gratuitos e exclusivos.
+
+Toda leitura deve respeitar a autorização do backend.
+
+A validação no cliente serve apenas para melhorar a experiência.
+
+Não permitir que o usuário altere seu próprio entitlement.
+
+Se a arquitetura de entrega de imagens exigir Cloud Functions ou Cloud Run, apresentar:
+- Custo estimado.
+- Requisitos de implantação.
+- Alternativas.
+- Riscos.
+- Compatibilidade com o Firebase atual.
+
+Não introduzir serviço pago sem justificar.
+
+---
+
+# 12. PAGINAÇÃO E DESEMPENHO
+
+Revisar:
+
+- listChaptersBySeries().
+- listChaptersBySeriesPage().
+- listComments().
+- listCommentsPage().
+- getChapterPages().
+- syncSeriesChapters().
+- Cache local.
+- ReaderEngine.
+
+Não carregar listas inteiras quando uma paginação é necessária.
+
+Utilizar cursores estáveis.
+
+Evitar:
+- Consultas duplicadas.
+- Filtros em memória após limite.
+- Carregamento repetido ao trocar de capítulo.
+- Atualizações excessivas.
+- Imagens carregadas desnecessariamente.
+- Componentes que renderizam centenas de itens.
+
+Revisar índices do Firestore.
+
+Atualizar firestore.indexes.json somente quando necessário.
+
+---
+
+# 13. ORGANIZAÇÃO VISUAL DAS DISCUSSÕES
+
+A área de comentários deve parecer uma discussão de leitores, não uma sequência de cartões de dashboard.
+
+Preferir:
+
+- Lista vertical simples.
+- Separação visual discreta.
+- Avatar pequeno.
+- Nome do usuário.
+- Data.
+- Texto legível.
+- Ações pequenas e claras.
+- Respostas recuadas com moderação.
+- Spoilers ocultos.
+
+Não colocar cada comentário dentro de um cartão com sombra, gradiente e borda grossa.
+
+Não criar uma caixa enorme para o formulário de comentário.
+
+O campo de publicação deve ser fácil de encontrar e ocupar espaço proporcional à sua função.
+
+No mobile, manter ações acessíveis sem poluir cada comentário.
+
+---
+
+# 14. ORGANIZAÇÃO VISUAL DA PÁGINA DA OBRA
+
+Evitar:
+- Excesso de badges.
+- Botões repetidos.
+- Metadados duplicados.
+- Cartões desnecessários.
+- Títulos decorativos sem função.
+- Seções muito altas.
+- Carrosséis sem necessidade.
+
+Priorizar:
+- Capa.
+- Título.
+- Informações essenciais.
+- Sinopse.
+- Ação principal de leitura.
+- Lista de capítulos.
+- Discussão.
+- Obras relacionadas.
+
+A ordem deve ser pensada para facilitar a leitura e a navegação.
+
+Não deixar a página parecendo um painel administrativo.
+
+---
+
+# 15. ACESSIBILIDADE E DISPOSITIVOS
+
+Testar:
+
+- Desktop.
+- Tablet.
+- Android.
+- Celulares pequenos.
+- Telas largas.
+
+Garantir:
+- Botões com área de toque adequada.
+- Teclas de navegação.
+- Foco visível.
+- Contraste.
+- Leitura confortável.
+- Rolagem sem travamentos.
+- Controles do leitor utilizáveis por toque.
+- Painéis que não ultrapassem a tela.
+
+---
+
+# 16. TESTES FUNCIONAIS
+
+Criar e executar testes para:
+
+### Navegação
+- Abrir obra.
+- Abrir capítulo.
+- Atualizar URL.
+- Trocar capítulo.
+- Voltar para a obra.
+- Recarregar a página.
+- Restaurar contexto.
+
+### Progresso
+- Salvar página.
+- Retomar página.
+- Retomar rolagem WEBTOON.
+- Marcar capítulo concluído.
+- Alternar modos.
+
+### Capítulos
+- Ordenar crescente.
+- Ordenar decrescente.
+- Buscar.
+- Filtrar lidos.
+- Filtrar não lidos.
+- Paginar.
+- Não repetir resultados.
+
+### Comentários
+- Publicar comentário geral.
+- Publicar comentário de capítulo.
+- Separar corretamente os contextos.
+- Paginar.
+- Responder.
+- Ordenar.
+- Ocultar spoiler.
+- Denunciar.
+- Moderar.
+
+### Proteção
+- Usuário sem acesso não lê capítulo exclusivo.
+- Usuário sem assinatura não recebe conteúdo protegido.
+- URL antiga de download não deve permanecer como caminho autorizado de acesso.
+- Não há botão de download.
+- Não há opção de leitura offline.
+- Não há arquivos de capítulos persistidos em caches de conteúdo.
+- A limpeza dos dados offline antigos funciona sem apagar progresso e anotações.
+
+### Visual
+- Desktop.
+- Tablet.
+- Mobile.
+- Leitor.
+- Página da obra.
+- Discussões.
+- Estados de carregamento.
+- Estados vazios.
+- Erros.
+
+Não declare testes aprovados sem executá-los.
+
+---
+
+# 17. FASES DE EXECUÇÃO
+
+## FASE 0 — AUDITORIA
+
+Leia o repositório e apresente:
+- Arquivos envolvidos.
+- Problemas.
+- Dependências.
+- Riscos.
+- Plano de implementação.
+
+Não altere código antes do diagnóstico.
+
+## FASE 1 — REMOÇÃO DO DOWNLOAD
+
+Remova a experiência de download e offline de maneira segura.
+
+Preserve os demais dados do usuário.
+
+Revise o armazenamento e as permissões.
+
+## FASE 2 — NAVEGAÇÃO E ROTAS
+
+Corrija a sincronização entre estado, URL, troca de capítulos e retorno.
+
+## FASE 3 — PAGINAÇÃO
+
+Implemente paginação real de capítulos e comentários.
+
+## FASE 4 — COMENTÁRIOS
+
+Melhore a discussão da obra e do capítulo.
+
+Implemente respostas, spoilers e interações conforme o escopo aprovado.
+
+## FASE 5 — LEITOR
+
+Melhore a navegação, a retomada e a experiência de leitura.
+
+## FASE 6 — PÁGINA DA OBRA
+
+Reorganize apresentação, informações, capítulos e discussão.
+
+## FASE 7 — REFINAMENTO VISUAL
+
+Simplifique a identidade visual e elimine efeitos excessivos.
+
+Não substitua a identidade NANQUIM por um template genérico.
+
+## FASE 8 — TESTES
+
+Execute os testes e apresente relatório.
+
+---
+
+# 18. CRITÉRIOS DE ACEITAÇÃO
+
+A tarefa só estará concluída quando:
+
+1. Não existir botão para baixar obras ou capítulos.
+2. Não existir gerenciador de capítulos offline.
+3. Não existir mecanismo de armazenamento offline de páginas.
+4. Os capítulos forem paginados corretamente.
+5. Os comentários gerais forem paginados corretamente.
+6. Os comentários de cada capítulo forem independentes.
+7. O filtro por capítulo for realizado no Firestore.
+8. As respostas estiverem vinculadas ao comentário correto.
+9. Os spoilers forem ocultados até solicitação do usuário.
+10. A troca de capítulo atualizar a URL.
+11. A retomada de leitura funcionar.
+12. A rolagem WEBTOON for restaurada corretamente.
+13. A página da obra possuir hierarquia visual clara.
+14. O leitor for limpo e sem distrações.
+15. A interface não parecer um template genérico de IA.
+16. O projeto continuar respeitando assinaturas e permissões.
+17. Não houver perda de dados existentes.
+18. Os testes principais forem executados.
+
+---
+
+# 19. RELATÓRIO FINAL
+
+Apresente um relatório técnico com:
+
+- Problemas encontrados.
+- Arquivos modificados.
+- Arquivos removidos.
+- Arquivos criados.
+- Alterações de dados.
+- Alterações de segurança.
+- Índices adicionados.
+- Migrações realizadas.
+- Testes executados.
+- Resultado de cada teste.
+- Pendências.
+- Riscos conhecidos.
+
+Diferencie o que foi implementado do que apenas foi recomendado.
+
+Não invente resultados.
+
+---
+
+# 20. INSTRUÇÃO FINAL
+
+Comece pela FASE 0.
+
+Não faça uma reformulação superficial.
+
+Não saia substituindo componentes sem entender seus relacionamentos.
+
+Não apague recursos existentes sem verificar dependências.
+
+Não crie um novo leitor paralelo.
+
+Não crie um segundo sistema de comentários.
+
+Não crie um sistema de paginação separado do Firestore existente se for possível aproveitar e corrigir o que já existe.
+
+O NANQUIM deve ficar mais simples de usar, mais organizado e mais profissional.
+
+A experiência deve valorizar as obras e a leitura, não os efeitos da interface.
+
+**O usuário deve sentir que está utilizando uma plataforma editorial de leitura bem construída, e não uma demonstração de componentes gerados por inteligência artificial.**

@@ -244,7 +244,7 @@ export const CatalogPanel: React.FC<{
             />
           </div>
           <p className="text-[var(--color-text-muted)] leading-relaxed">
-            Exibe 2 mangás, 2 HQs e 2 manhwas (21 capítulos) direto no navegador para testar leitura, filtros e modo offline sem gravar nada no Firestore.
+            Exibe 2 mangás, 2 HQs e 2 manhwas (21 capítulos) direto no navegador para testar leitura, filtros e comentários locais sem gravar nada no Firestore.
           </p>
         </div>
         <button

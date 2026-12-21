@@ -10,12 +10,9 @@ import {
 import {
   Bookmark,
   Chapter,
-  ChapterPage,
   Collection,
   NotificationItem,
   NotificationSettings,
-  OfflineChapter,
-  OfflineStorageStats,
   PageNote,
   ReaderDetailedStats,
   ReadingMode,
@@ -38,11 +35,11 @@ const KEYS = {
   USER_PROFILE: 'yomi_user_profile_cache',
   READING_MODE: 'yomi_default_reading_mode',
   DAILY_READING: 'yomi_daily_reading_seconds',
+  LEGACY_OFFLINE_CLEANUP_DONE: 'nanquim_legacy_offline_cleaned_v1',
 } as const;
 
-const IDB_NAME = 'yomi_offline_db';
-const IDB_STORE = 'chapters';
-const OFFLINE_CACHE_NAME = 'nanquim-offline-pages-v1';
+const LEGACY_IDB_NAME = 'yomi_offline_db';
+const LEGACY_OFFLINE_CACHE_NAME = 'nanquim-offline-pages-v1';
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
@@ -62,32 +59,58 @@ function safeWriteJson<T>(key: string, value: T): void {
   }
 }
 
-function openOfflineDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB indisponível neste navegador.'));
-      return;
-    }
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE, { keyPath: 'chapter_id' });
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error('Erro ao abrir banco offline.'));
-  });
-}
-
 type Listener = () => void;
 
 class YomiStorageService {
   private listeners = new Set<Listener>();
-  private offlineCache: OfflineChapter[] = [];
 
   constructor() {
-    void this.refreshOfflineCache();
+    void this.runLegacyOfflineCleanup();
+  }
+
+  /**
+   * One-time safe cleanup of deprecated offline chapter stores ONLY.
+   * Never touches reading progress, favorites, notes, bookmarks, collections or preferences.
+   * Marks cleanup done only after confirming every available deletion succeeded.
+   */
+  async runLegacyOfflineCleanup(): Promise<void> {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(KEYS.LEGACY_OFFLINE_CLEANUP_DONE) === '1') {
+        return;
+      }
+      const tasks: Promise<boolean>[] = [];
+      if (typeof indexedDB !== 'undefined') {
+        tasks.push(
+          new Promise<boolean>((resolve) => {
+            try {
+              const req = indexedDB.deleteDatabase(LEGACY_IDB_NAME);
+              req.onsuccess = () => resolve(true);
+              req.onerror = () => resolve(false);
+              req.onblocked = () => resolve(false);
+            } catch {
+              resolve(false);
+            }
+          }),
+        );
+      }
+      if (typeof caches !== 'undefined') {
+        tasks.push(
+          caches
+            .delete(LEGACY_OFFLINE_CACHE_NAME)
+            .then(() => true)
+            .catch(() => false),
+        );
+      }
+      if (tasks.length === 0) {
+        return;
+      }
+      const results = await Promise.all(tasks);
+      if (results.every(Boolean) && typeof localStorage !== 'undefined') {
+        localStorage.setItem(KEYS.LEGACY_OFFLINE_CLEANUP_DONE, '1');
+      }
+    } catch {
+      // Ignore cleanup failures in restricted browser environments; retry on next load
+    }
   }
 
   subscribe(listener: Listener): () => void {
@@ -664,189 +687,6 @@ class YomiStorageService {
       total_minutes: user.reading_time_minutes || 0,
       favorite_genre: favoriteGenre,
       streak_days: progresses.length > 0 ? 1 : 0,
-    };
-  }
-
-  async refreshOfflineCache(): Promise<OfflineChapter[]> {
-    try {
-      const db = await openOfflineDb();
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.getAll();
-      const items = await new Promise<OfflineChapter[]>((resolve) => {
-        req.onsuccess = () => resolve((req.result as OfflineChapter[]) || []);
-        req.onerror = () => resolve([]);
-      });
-      this.offlineCache = items;
-      return items;
-    } catch {
-      return [];
-    }
-  }
-
-  getOfflineChapters(): OfflineChapter[] {
-    return this.offlineCache;
-  }
-
-  async getOfflineChapterById(chapterId: string): Promise<OfflineChapter | null> {
-    try {
-      const db = await openOfflineDb();
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const req = tx.objectStore(IDB_STORE).get(chapterId);
-      return await new Promise((resolve) => {
-        req.onsuccess = () => resolve((req.result as OfflineChapter) || null);
-        req.onerror = () => resolve(null);
-      });
-    } catch {
-      return null;
-    }
-  }
-
-  async downloadChapterOffline(
-    series: Series,
-    chapter: Chapter,
-    pages: ChapterPage[],
-    onProgress?: (completed: number, total: number) => void,
-  ): Promise<OfflineChapter> {
-    if (typeof caches === 'undefined') {
-      throw new Error('Armazenamento offline (Cache Storage) indisponível neste navegador.');
-    }
-    if (pages.length === 0) {
-      throw new Error('Este capítulo não possui páginas para salvar offline.');
-    }
-
-    const cache = await caches.open(OFFLINE_CACHE_NAME);
-    const cachedUrls: string[] = [];
-    let totalBytes = 0;
-
-    try {
-      for (let i = 0; i < pages.length; i++) {
-        const page = pages[i];
-        const isDataUrl = page.image_url.startsWith('data:');
-        const response = isDataUrl
-          ? await fetch(page.image_url)
-          : await fetch(page.image_url, { mode: 'cors' });
-        if (!response.ok) {
-          throw new Error(`Falha ao baixar página ${page.page_number} (${response.status}).`);
-        }
-        const blob = await response.blob();
-        totalBytes += blob.size;
-        const cacheKey = isDataUrl
-          ? `${window.location.origin}/__nanquim_offline__/${encodeURIComponent(chapter.id)}/p${page.page_number}`
-          : page.image_url;
-        await cache.put(
-          cacheKey,
-          new Response(blob, {
-            headers: {
-              'Content-Type': blob.type || 'image/webp',
-            },
-          }),
-        );
-        cachedUrls.push(cacheKey);
-        onProgress?.(i + 1, pages.length);
-      }
-    } catch (error) {
-      // Clean up partial downloads so we never report an incomplete chapter as offline
-      await Promise.all(cachedUrls.map((url) => cache.delete(url).catch(() => false)));
-      throw error;
-    }
-
-    const db = await openOfflineDb();
-    const record: OfflineChapter = {
-      chapter_id: chapter.id,
-      series_id: series.id,
-      series_title: series.title,
-      chapter_number: chapter.number,
-      chapter_title: chapter.title,
-      pages,
-      size_bytes: totalBytes,
-      has_cached_blobs: true,
-      cached_pages_count: pages.length,
-      downloaded_at: new Date().toISOString(),
-    };
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).put(record);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    await this.refreshOfflineCache();
-    this.notify();
-    return record;
-  }
-
-  async resolveOfflinePagesWithBlobs(
-    chapterId: string,
-  ): Promise<{ pages: ChapterPage[]; revoke: () => void } | null> {
-    const record = await this.getOfflineChapterById(chapterId);
-    if (!record || record.pages.length === 0) return null;
-
-    if (typeof caches === 'undefined') {
-      return { pages: record.pages, revoke: () => {} };
-    }
-
-    const cache = await caches.open(OFFLINE_CACHE_NAME);
-    const createdUrls: string[] = [];
-    const resolvedPages: ChapterPage[] = [];
-
-    for (const page of record.pages) {
-      const cacheKey = page.image_url.startsWith('data:')
-        ? `${window.location.origin}/__nanquim_offline__/${encodeURIComponent(chapterId)}/p${page.page_number}`
-        : page.image_url;
-      const match = await cache.match(cacheKey);
-      if (match) {
-        const blob = await match.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        createdUrls.push(objectUrl);
-        resolvedPages.push({ ...page, image_url: objectUrl });
-      } else {
-        resolvedPages.push(page);
-      }
-    }
-
-    return {
-      pages: resolvedPages,
-      revoke: () => {
-        createdUrls.forEach((url) => URL.revokeObjectURL(url));
-      },
-    };
-  }
-
-  async removeOfflineChapter(chapterId: string): Promise<void> {
-    try {
-      const existing = await this.getOfflineChapterById(chapterId);
-      if (existing && typeof caches !== 'undefined') {
-        const cache = await caches.open(OFFLINE_CACHE_NAME);
-        await Promise.all(
-          existing.pages.map((p) => {
-            const cacheKey = p.image_url.startsWith('data:')
-              ? `${window.location.origin}/__nanquim_offline__/${encodeURIComponent(chapterId)}/p${p.page_number}`
-              : p.image_url;
-            return cache.delete(cacheKey).catch(() => false);
-          }),
-        );
-      }
-      const db = await openOfflineDb();
-      await new Promise<void>((resolve) => {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        tx.objectStore(IDB_STORE).delete(chapterId);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      });
-      await this.refreshOfflineCache();
-      this.notify();
-    } catch {
-      // ignore
-    }
-  }
-
-  getOfflineStorageStats(): OfflineStorageStats {
-    const totalBytes = this.offlineCache.reduce((sum, item) => sum + (item.size_bytes || 0), 0);
-    const mb = totalBytes / (1024 * 1024);
-    return {
-      chapters_count: this.offlineCache.length,
-      total_bytes: totalBytes,
-      formatted_size: mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(totalBytes / 1024)} KB`,
     };
   }
 }

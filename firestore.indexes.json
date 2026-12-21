@@ -29,8 +29,25 @@
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "series_id", "order": "ASCENDING" },
+        { "fieldPath": "number", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "chapters",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "series_id", "order": "ASCENDING" },
         { "fieldPath": "published", "order": "ASCENDING" },
         { "fieldPath": "number", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "chapters",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "series_id", "order": "ASCENDING" },
+        { "fieldPath": "published", "order": "ASCENDING" },
+        { "fieldPath": "number", "order": "DESCENDING" }
       ]
     },
     {
@@ -39,6 +56,67 @@
       "fields": [
         { "fieldPath": "series_id", "order": "ASCENDING" },
         { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "series_id", "order": "ASCENDING" },
+        { "fieldPath": "chapter_id", "order": "ASCENDING" },
+        { "fieldPath": "parent_comment_id", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "series_id", "order": "ASCENDING" },
+        { "fieldPath": "chapter_id", "order": "ASCENDING" },
+        { "fieldPath": "parent_comment_id", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "likes_count", "order": "DESCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "series_id", "order": "ASCENDING" },
+        { "fieldPath": "chapter_id", "order": "ASCENDING" },
+        { "fieldPath": "parent_comment_id", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "series_id", "order": "ASCENDING" },
+        { "fieldPath": "chapter_id", "order": "ASCENDING" },
+        { "fieldPath": "parent_comment_id", "order": "ASCENDING" },
+        { "fieldPath": "likes_count", "order": "DESCENDING" },
+        { "fieldPath": "created_at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "parent_comment_id", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "comments",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "parent_comment_id", "order": "ASCENDING" },
+        { "fieldPath": "created_at", "order": "ASCENDING" }
       ]
     }
   ],

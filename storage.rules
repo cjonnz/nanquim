@@ -37,6 +37,11 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data.published == true;
     }
 
+    function isChapterInSeries(seriesId, chapterId) {
+      return firestore.exists(/databases/(default)/documents/chapters/$(chapterId))
+        && firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data.series_id == seriesId;
+    }
+
     function isChapterAccessAllowed(chapterId) {
       return !('access_tier' in firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data)
         || firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data.access_tier == 'FREE'
@@ -77,7 +82,7 @@ service firebase.storage {
       // Catalog staff (OWNER/ADMIN/EDITOR) can always read for review.
       allow read: if isSignedIn() && (
         hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
-        || (isChapterPublished(chapterId) && isChapterAccessAllowed(chapterId))
+        || (isChapterInSeries(seriesId, chapterId) && isChapterPublished(chapterId) && isChapterAccessAllowed(chapterId))
       );
       allow write: if hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
         && request.resource != null

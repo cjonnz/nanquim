@@ -91,6 +91,7 @@ export default defineConfig({
             },
           },
           {
+            // App shell & local editorial hero/showcase media only — never caches remote chapter pages
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin && /\.(?:jpg|jpeg)$/i.test(url.pathname),
             handler: 'CacheFirst',

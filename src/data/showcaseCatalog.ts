@@ -21,8 +21,11 @@ export interface ShowcaseMeta {
   coverUrl: string;
   interiorArtUrl: string;
   format: SeriesFormat;
+  seriesIndex: number;
+  sceneMotif: ShowcasePageSpec['sceneMotif'];
   accentColor: string;
   secondaryColor: string;
+  chapterMoods: Array<{ accent: string; secondary: string; bgTone: string; panelTone: string }>;
   bgTone: string;
   inkTone: string;
   panelTone: string;
@@ -38,8 +41,16 @@ const SHOWCASE_META: Record<string, ShowcaseMeta> = {
     coverUrl: coverCinzaTinta,
     interiorArtUrl: pageCinzaTinta,
     format: 'MANGA',
+    seriesIndex: 1,
+    sceneMotif: 'RAIN_CITY',
     accentColor: '#E53935',
     secondaryColor: '#D9A441',
+    chapterMoods: [
+      { accent: '#E53935', secondary: '#D9A441', bgTone: '#F6F3EC', panelTone: '#1A1A1D' },
+      { accent: '#B83227', secondary: '#8E6D3F', bgTone: '#F1ECE1', panelTone: '#231C1B' },
+      { accent: '#4C6478', secondary: '#E53935', bgTone: '#EDF0F2', panelTone: '#192128' },
+      { accent: '#D9A441', secondary: '#E53935', bgTone: '#F5EFE2', panelTone: '#1C1814' },
+    ],
     bgTone: '#F6F3EC',
     inkTone: '#151517',
     panelTone: '#1A1A1D',
@@ -66,8 +77,15 @@ const SHOWCASE_META: Record<string, ShowcaseMeta> = {
     coverUrl: coverVentoKagera,
     interiorArtUrl: pageVentoKagera,
     format: 'MANGA',
+    seriesIndex: 2,
+    sceneMotif: 'MOUNTAIN_BRIDGE',
     accentColor: '#C57B2C',
     secondaryColor: '#6E5A3E',
+    chapterMoods: [
+      { accent: '#C57B2C', secondary: '#6E5A3E', bgTone: '#F5EFE2', panelTone: '#2C241C' },
+      { accent: '#4C7A68', secondary: '#C57B2C', bgTone: '#EDF3EF', panelTone: '#1B2823' },
+      { accent: '#8E5A3B', secondary: '#D9A441', bgTone: '#F4ECE2', panelTone: '#2A1D16' },
+    ],
     bgTone: '#F5EFE2',
     inkTone: '#211B14',
     panelTone: '#2C241C',
@@ -94,8 +112,16 @@ const SHOWCASE_META: Record<string, ShowcaseMeta> = {
     coverUrl: coverBecoEclipse,
     interiorArtUrl: pageBecoEclipse,
     format: 'HQ',
+    seriesIndex: 3,
+    sceneMotif: 'NOIR_ALLEY',
     accentColor: '#E8A53A',
     secondaryColor: '#E53935',
+    chapterMoods: [
+      { accent: '#E8A53A', secondary: '#E53935', bgTone: '#111216', panelTone: '#1C1D24' },
+      { accent: '#E55A4F', secondary: '#E8A53A', bgTone: '#151013', panelTone: '#25181D' },
+      { accent: '#5A9BD4', secondary: '#E8A53A', bgTone: '#0E131B', panelTone: '#182230' },
+      { accent: '#F0C75E', secondary: '#9B4DCA', bgTone: '#131018', panelTone: '#231C2B' },
+    ],
     bgTone: '#111216',
     inkTone: '#F2EFE9',
     panelTone: '#1C1D24',
@@ -122,8 +148,15 @@ const SHOWCASE_META: Record<string, ShowcaseMeta> = {
     coverUrl: coverOrbitaVermelha,
     interiorArtUrl: pageOrbitaVermelha,
     format: 'HQ',
+    seriesIndex: 4,
+    sceneMotif: 'MARS_HORIZON',
     accentColor: '#D9643A',
     secondaryColor: '#5CC2D4',
+    chapterMoods: [
+      { accent: '#D9643A', secondary: '#5CC2D4', bgTone: '#141214', panelTone: '#2A1D1B' },
+      { accent: '#E09F3E', secondary: '#64B5F6', bgTone: '#171310', panelTone: '#2C2118' },
+      { accent: '#5CC2D4', secondary: '#D9643A', bgTone: '#0E1418', panelTone: '#16242B' },
+    ],
     bgTone: '#141214',
     inkTone: '#F5EDE4',
     panelTone: '#2A1D1B',
@@ -150,8 +183,16 @@ const SHOWCASE_META: Record<string, ShowcaseMeta> = {
     coverUrl: coverCoroaEstilhacos,
     interiorArtUrl: pageCoroaEstilhacos,
     format: 'MANHWA',
+    seriesIndex: 5,
+    sceneMotif: 'JADE_MIRROR',
     accentColor: '#D9A441',
     secondaryColor: '#48A999',
+    chapterMoods: [
+      { accent: '#D9A441', secondary: '#48A999', bgTone: '#101619', panelTone: '#1B282B' },
+      { accent: '#48A999', secondary: '#D9A441', bgTone: '#0D1715', panelTone: '#172C27' },
+      { accent: '#C87D87', secondary: '#D9A441', bgTone: '#171115', panelTone: '#2B1D23' },
+      { accent: '#7FA9D6', secondary: '#E0C070', bgTone: '#0E141C', panelTone: '#1A2535' },
+    ],
     bgTone: '#101619',
     inkTone: '#F5F1E8',
     panelTone: '#1B282B',
@@ -178,8 +219,15 @@ const SHOWCASE_META: Record<string, ShowcaseMeta> = {
     coverUrl: coverSinalZero,
     interiorArtUrl: pageSinalZero,
     format: 'MANHWA',
+    seriesIndex: 6,
+    sceneMotif: 'CYBER_GRID',
     accentColor: '#7C5CFF',
     secondaryColor: '#29D4E6',
+    chapterMoods: [
+      { accent: '#7C5CFF', secondary: '#29D4E6', bgTone: '#0D0E16', panelTone: '#181A2E' },
+      { accent: '#29D4E6', secondary: '#FF5D8F', bgTone: '#0A1318', panelTone: '#132530' },
+      { accent: '#6EE7B7', secondary: '#7C5CFF', bgTone: '#0B1412', panelTone: '#162925' },
+    ],
     bgTone: '#0D0E16',
     inkTone: '#F2F0FA',
     panelTone: '#181A2E',
@@ -399,6 +447,15 @@ export function setShowcaseHidden(hidden: boolean): void {
   }
 }
 
+const INTERIOR_LAYOUTS: ShowcasePageSpec['variant'][] = [
+  'WIDE_SPLIT',
+  'DIAGONAL_SLASH',
+  'THREE_TIER',
+  'HERO_BLEED',
+  'STAGGERED_GRID',
+  'CLOSE_UP_STACK',
+];
+
 export function getShowcaseChapterPages(chapterId: string): ChapterPage[] {
   const chapter = SHOWCASE_CHAPTERS.find((c) => c.id === chapterId);
   if (!chapter) return [];
@@ -410,25 +467,27 @@ export function getShowcaseChapterPages(chapterId: string): ChapterPage[] {
     (a, b) => a.number - b.number,
   );
   const nextChapter = siblings.find((c) => c.number > chapter.number);
-
-  const variants: ShowcasePageSpec['variant'][] = ['DIALOGUE', 'ACTION', 'SILENT', 'REVEAL'];
+  const mood = meta.chapterMoods[(chapter.number - 1) % meta.chapterMoods.length];
   const pages: ChapterPage[] = [];
 
   for (let i = 1; i <= chapter.pages_count; i++) {
     let imageUrl: string;
 
-    if (i === 1) {
-      // Opening cover artwork plate
+    if (chapter.number === 1 && i === 1) {
+      // Series cover artwork appears ONCE (Chapter 1, page 1 only)
       imageUrl = meta.coverUrl;
-    } else if (i === 3) {
-      // Real bespoke sequential interior artwork page
+    } else if (chapter.number === 1 && i === 3) {
+      // Bespoke interior sequential artwork appears ONCE (Chapter 1, page 3 only)
       imageUrl = meta.interiorArtUrl;
     } else {
+      const isOpeningTitle = i === 1;
       const isEnding = i === chapter.pages_count;
-      const beatIdx = (i + chapter.number * 2) % meta.storyBeats.length;
-      const dlgIdx = (i + chapter.number) % meta.dialogues.length;
-      const sfxIdx = (i + chapter.number) % meta.sfxPool.length;
+      const beatIdx = (i + chapter.number * 3) % meta.storyBeats.length;
+      const dlgIdx = (i * 2 + chapter.number) % meta.dialogues.length;
+      const sfxIdx = (i + chapter.number * 2) % meta.sfxPool.length;
       const [dialogueLeft, dialogueRight] = meta.dialogues[dlgIdx];
+      const layoutIdx = (i + chapter.number * 2 + meta.seriesIndex) % INTERIOR_LAYOUTS.length;
+      const seed = meta.seriesIndex * 10000 + chapter.number * 500 + i * 29;
 
       imageUrl = buildShowcasePageDataUrl({
         format: meta.format,
@@ -437,24 +496,28 @@ export function getShowcaseChapterPages(chapterId: string): ChapterPage[] {
         chapterTitle: chapter.title,
         pageNumber: i,
         totalPages: chapter.pages_count,
-        variant: isEnding ? 'ENDING' : variants[i % variants.length],
-        accentColor: meta.accentColor,
-        secondaryColor: meta.secondaryColor,
-        bgTone: meta.bgTone,
+        variant: isOpeningTitle ? 'TITLE' : isEnding ? 'ENDING' : INTERIOR_LAYOUTS[layoutIdx],
+        accentColor: mood.accent,
+        secondaryColor: mood.secondary,
+        bgTone: mood.bgTone,
         inkTone: meta.inkTone,
-        panelTone: meta.panelTone,
-        caption: isEnding
-          ? nextChapter
-            ? `O próximo capítulo continua a partir deste gancho. Use os controles do leitor ou deslize para avançar.`
-            : `Você concluiu todos os capítulos disponíveis desta obra de demonstração no NANQUIM.`
-          : meta.storyBeats[beatIdx],
-        dialogueLeft: isEnding ? undefined : dialogueLeft,
-        dialogueRight: isEnding ? undefined : dialogueRight,
-        sfx: meta.sfxPool[sfxIdx],
+        panelTone: mood.panelTone,
+        sceneMotif: meta.sceneMotif,
+        seed,
+        caption: isOpeningTitle
+          ? `${chapter.title} — ${meta.storyBeats[(chapter.number - 1) % meta.storyBeats.length]}`
+          : isEnding
+            ? nextChapter
+              ? `O próximo capítulo continua a partir deste gancho. Use os controles do leitor ou deslize para avançar.`
+              : `Você concluiu todos os capítulos disponíveis desta obra de demonstração no NANQUIM.`
+            : meta.storyBeats[beatIdx],
+        dialogueLeft: isOpeningTitle || isEnding ? undefined : dialogueLeft,
+        dialogueRight: isOpeningTitle || isEnding ? undefined : dialogueRight,
+        sfx: isOpeningTitle || isEnding ? undefined : meta.sfxPool[sfxIdx],
         nextChapterHint: nextChapter
           ? `A seguir: Cap. ${String(nextChapter.number).padStart(2, '0')} — ${nextChapter.title}`
           : 'Fim dos capítulos de exemplo',
-        speaker: `CAP. ${String(chapter.number).padStart(2, '0')} · CENA ${i}`,
+        speaker: `CAP. ${String(chapter.number).padStart(2, '0')} · CENA ${i}/${chapter.pages_count}`,
       });
     }
 

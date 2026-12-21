@@ -53,7 +53,7 @@ export const YOMI_BADGES: Badge[] = [
   { id: 'guild_leader', title: 'Líder da Guilda', description: 'Convide novos leitores para explorar obras.', category: 'SOCIAL', rarity: 'ÉPICO', target: 5, icon: 'Shield' },
 
   // Fidelidade & Secretas
-  { id: 'offline_traveler', title: 'Leitor Sem Fronteiras', description: 'Baixe um capítulo para leitura offline.', category: 'FIDELIDADE', rarity: 'COMUM', target: 1, icon: 'Download' },
+  { id: 'offline_traveler', title: 'Leitor Frequente', description: 'Conclua 3 capítulos diferentes na plataforma.', category: 'FIDELIDADE', rarity: 'COMUM', target: 3, icon: 'BookOpen', unit: 'cap.' },
   { id: 'collector_fav', title: 'Coração Fiel', description: 'Favorite 3 séries diferentes no NANQUIM.', category: 'FIDELIDADE', rarity: 'RARO', target: 3, icon: 'Heart' },
   { id: 'night_owl', title: 'Coruja da Madrugada', description: 'Desbloqueada ao ler após a meia-noite.', category: 'SECRETA', rarity: 'ÉPICO', target: 1, icon: 'Sparkles' },
   { id: 'founder_mark', title: 'Marca da Fundação', description: 'Membro verificado com conta ativa no NANQUIM.', category: 'SECRETA', rarity: 'LENDÁRIO', target: 1, icon: 'Award' },

@@ -46,7 +46,6 @@ export const BadgeEngine = {
     const bookmarksCount = yomiStorage.getBookmarks().length;
     const collectionsCount = yomiStorage.getCollections(userId).length;
     const favCount = yomiStorage.getFavorites().length;
-    const offlineCount = yomiStorage.getOfflineChapters().length;
     const stats = yomiStorage.getReaderDetailedStats(userId);
     const dailyMinutesMap = yomiStorage.getDailyReadingMinutes(userId);
     const dailySumMinutes = Object.values(dailyMinutesMap).reduce((sum, m) => sum + m, 0);
@@ -90,7 +89,7 @@ export const BadgeEngine = {
       voice_reader: 0,
       ambassador: 0,
       guild_leader: 0,
-      offline_traveler: offlineCount,
+      offline_traveler: completedCount,
       collector_fav: favCount,
       night_owl: isNightOwl ? 1 : 0,
       founder_mark: userId ? 1 : 0,

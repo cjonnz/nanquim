@@ -29,14 +29,12 @@ import {
   ReaderDetailedStats,
   Series,
   ReadingProgress,
-  OfflineStorageStats,
   Bookmark as UserBookmark,
   PageNote,
   Chapter,
 } from '../../types';
 import { YomiBadge } from '../ui/YomiBadge';
 import { EditorialCover } from '../ui/EditorialCover';
-import { OfflineManagerModal } from '../offline/OfflineManagerModal';
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
 import { EditProfileModal } from '../profile/EditProfileModal';
 import { CreateCollectionModal } from '../profile/CreateCollectionModal';
@@ -84,9 +82,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [currentUserData, setCurrentUserData] = useState<UserProfile>(() => yomiStorage.getCurrentUser());
   const [bookmarkSubTab, setBookmarkSubTab] = useState<'BOOKMARKS' | 'NOTES'>('BOOKMARKS');
 
-  const [showOfflineModal, setShowOfflineModal] = useState<boolean>(false);
   const [showNotificationModal, setShowNotificationModal] = useState<boolean>(false);
-  const [, setOfflineStats] = useState<OfflineStorageStats>(yomiStorage.getOfflineStorageStats());
 
   const [showEditModal, setShowEditModal] = useState<boolean>(false);
   const [showCreateCollectionModal, setShowCreateCollectionModal] = useState<boolean>(false);
@@ -234,7 +230,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setCompletedWorks(completed);
       setCollections(effectiveUserId ? yomiStorage.getCollections(effectiveUserId) : []);
       setStats(effectiveUserId ? yomiStorage.getReaderDetailedStats(effectiveUserId) : null);
-      setOfflineStats(yomiStorage.getOfflineStorageStats());
     } catch (err) {
       console.error('[ProfileView] Erro ao carregar dados do perfil:', err);
     }
@@ -1005,14 +1000,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           targetUser={currentUserData}
           currentUserId={effectiveUserId}
           onSelectUser={() => {}}
-        />
-      )}
-
-      {showOfflineModal && (
-        <OfflineManagerModal
-          isOpen={showOfflineModal}
-          onClose={() => setShowOfflineModal(false)}
-          onReadChapter={(sId, cId) => onOpenReader(sId, cId)}
         />
       )}
 

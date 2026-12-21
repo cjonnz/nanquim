@@ -253,41 +253,19 @@
   opacity: 0.95;
 }
 
-/* Tactile button system — Vermelho-Laca / Risografia */
+/* Tactile button system — Vermelho-Laca */
 .btn-yomi-primary {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  background-color: var(--color-primary);
   color: #FFFFFF;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    var(--primary-shadow);
-  transition: transform 160ms var(--ease-editorial), filter 160ms var(--ease-editorial), box-shadow 180ms var(--ease-editorial);
-}
-
-.btn-yomi-primary::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
-  transform: translateX(-125%);
-  transition: transform 520ms var(--ease-editorial);
-  pointer-events: none;
+  transition: transform 140ms var(--ease-editorial), background-color 160ms var(--ease-editorial);
 }
 
 .btn-yomi-primary:hover {
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    var(--primary-shadow-hover);
-}
-
-.btn-yomi-primary:hover::after {
-  transform: translateX(125%);
+  background-color: var(--color-primary-hover);
 }
 
 .btn-yomi-primary:active {
-  transform: scale(0.975);
+  transform: scale(0.985);
 }
 
 .btn-yomi-ghost {
@@ -396,24 +374,6 @@
 }
 .scrollbar-none::-webkit-scrollbar {
   display: none;
-}
-
-@keyframes holoSweep {
-  0% {
-    transform: translateX(-140%) skewX(-20deg);
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.36;
-  }
-  100% {
-    transform: translateX(220%) skewX(-20deg);
-    opacity: 0;
-  }
-}
-
-.group:hover .animate-holo-sweep {
-  animation: holoSweep 1.15s var(--ease-editorial) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

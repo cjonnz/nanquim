@@ -47,6 +47,14 @@ type RouteState =
   | { view: 'SERIES'; seriesId: string }
   | { view: 'READER'; seriesId: string; chapterId: string; initialPage?: number };
 
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 function parseHashRoute(): RouteState {
   const path = window.location.pathname.replace(/\/+$/, '');
   if (path === '/admin') return { view: 'ADMIN' };
@@ -68,16 +76,19 @@ function parseHashRoute(): RouteState {
   if (hash === 'profile') return { view: 'PROFILE' };
   if (hash === 'admin') return { view: 'ADMIN' };
   if (hash.startsWith('series/')) {
-    return { view: 'SERIES', seriesId: decodeURIComponent(hash.slice('series/'.length)) };
+    const id = safeDecode(hash.slice('series/'.length)).trim();
+    if (id) return { view: 'SERIES', seriesId: id };
   }
   if (hash.startsWith('reader/')) {
     const parts = hash.slice('reader/'.length).split('/');
     if (parts.length >= 2 && parts[0] && parts[1]) {
+      const parsedPage = Number(parts[2]);
+      const safePage = Number.isFinite(parsedPage) && parsedPage >= 1 ? Math.floor(parsedPage) : 1;
       return {
         view: 'READER',
-        seriesId: decodeURIComponent(parts[0]),
-        chapterId: decodeURIComponent(parts[1]),
-        initialPage: Number(parts[2]) || 1,
+        seriesId: safeDecode(parts[0]),
+        chapterId: safeDecode(parts[1]),
+        initialPage: safePage,
       };
     }
   }
@@ -108,6 +119,8 @@ const YomiShell: React.FC = () => {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
   const [catalog, setCatalog] = useState<Series[]>(() => yomiStorage.getSeries());
+  const seriesScrollYRef = React.useRef<Record<string, number>>({});
+  const pendingRestoreSeriesIdRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     if (needsRegistration) {
@@ -117,7 +130,13 @@ const YomiShell: React.FC = () => {
   }, [needsRegistration]);
 
   useEffect(() => {
-    const onHash = () => setRoute(parseHashRoute());
+    const onHash = () => {
+      const next = parseHashRoute();
+      if (next.view === 'SERIES' && seriesScrollYRef.current[next.seriesId] !== undefined) {
+        pendingRestoreSeriesIdRef.current = next.seriesId;
+      }
+      setRoute(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -153,21 +172,47 @@ const YomiShell: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const navigate = useCallback((next: RouteState) => {
+  const navigate = useCallback((next: RouteState, options?: { restoreScroll?: boolean }) => {
+    let nextHash = '#/';
+    if (next.view === 'EXPLORE') {
+      const qs = new URLSearchParams();
+      if (next.genre) qs.set('genre', next.genre);
+      if (next.format) qs.set('format', next.format);
+      const q = qs.toString();
+      nextHash = q ? `#/explore?${q}` : '#/explore';
+    } else if (next.view === 'LIBRARY') nextHash = '#/library';
+    else if (next.view === 'RECOMMENDATIONS') nextHash = '#/recommendations';
+    else if (next.view === 'SUGGESTIONS') nextHash = '#/suggestions';
+    else if (next.view === 'PROFILE') nextHash = '#/profile';
+    else if (next.view === 'ADMIN') nextHash = '#/admin';
+    else if (next.view === 'SERIES') {
+      nextHash = `#/series/${encodeURIComponent(next.seriesId)}`;
+      if (options?.restoreScroll) {
+        pendingRestoreSeriesIdRef.current = next.seriesId;
+      } else {
+        delete seriesScrollYRef.current[next.seriesId];
+      }
+    }
+
     setRoute(next);
-    if (next.view === 'HOME') window.location.hash = '#/';
-    else if (next.view === 'EXPLORE') {
-      window.location.hash = next.genre
-        ? `#/explore?genre=${encodeURIComponent(next.genre)}`
-        : '#/explore';
-    } else if (next.view === 'LIBRARY') window.location.hash = '#/library';
-    else if (next.view === 'RECOMMENDATIONS') window.location.hash = '#/recommendations';
-    else if (next.view === 'SUGGESTIONS') window.location.hash = '#/suggestions';
-    else if (next.view === 'PROFILE') window.location.hash = '#/profile';
-    else if (next.view === 'ADMIN') window.location.hash = '#/admin';
-    else if (next.view === 'SERIES') window.location.hash = `#/series/${encodeURIComponent(next.seriesId)}`;
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    if (next.view === 'SERIES' && options?.restoreScroll) {
+      return;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  useEffect(() => {
+    if (route.view === 'SERIES' && pendingRestoreSeriesIdRef.current === route.seriesId) {
+      const savedY = seriesScrollYRef.current[route.seriesId] ?? 0;
+      pendingRestoreSeriesIdRef.current = null;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: savedY, behavior: 'auto' });
+      });
+    }
+  }, [route]);
 
   const openAuth = useCallback((notice?: string) => {
     setAuthNotice(notice || null);
@@ -180,9 +225,47 @@ const YomiShell: React.FC = () => {
         openAuth('Entre com sua conta Google verificada para abrir capítulos no leitor.');
         return;
       }
-      setRoute({ view: 'READER', seriesId, chapterId, initialPage });
+      if (route.view === 'SERIES' && route.seriesId === seriesId) {
+        seriesScrollYRef.current[seriesId] = window.scrollY;
+      }
+      const safePage = Math.max(1, Math.floor(Number.isFinite(initialPage) ? initialPage : 1));
+      const nextHash = `#/reader/${encodeURIComponent(seriesId)}/${encodeURIComponent(chapterId)}/${safePage}`;
+      setRoute({ view: 'READER', seriesId, chapterId, initialPage: safePage });
+      if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash;
+      }
     },
-    [isVisitor, openAuth],
+    [isVisitor, openAuth, route],
+  );
+
+  const handleChangeReaderChapter = useCallback(
+    (seriesId: string, nextChapId: string) => {
+      const nextHash = `#/reader/${encodeURIComponent(seriesId)}/${encodeURIComponent(nextChapId)}/1`;
+      setRoute({
+        view: 'READER',
+        seriesId,
+        chapterId: nextChapId,
+        initialPage: 1,
+      });
+      // Replace history entry so browser Back returns cleanly to the series page
+      if (window.history?.replaceState) {
+        window.history.replaceState(null, '', nextHash);
+      } else if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash;
+      }
+    },
+    [],
+  );
+
+  const handleSyncReaderPageUrl = useCallback(
+    (seriesId: string, chapterId: string, page: number) => {
+      const safePage = Math.max(1, Math.floor(Number.isFinite(page) ? page : 1));
+      const nextHash = `#/reader/${encodeURIComponent(seriesId)}/${encodeURIComponent(chapterId)}/${safePage}`;
+      if (window.location.hash !== nextHash && window.history?.replaceState) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    },
+    [],
   );
 
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -206,15 +289,9 @@ const YomiShell: React.FC = () => {
           seriesId={route.seriesId}
           chapterId={route.chapterId}
           initialPage={route.initialPage}
-          onExit={() => navigate({ view: 'SERIES', seriesId: route.seriesId })}
-          onChangeChapter={(nextChapId) =>
-            setRoute({
-              view: 'READER',
-              seriesId: route.seriesId,
-              chapterId: nextChapId,
-              initialPage: 1,
-            })
-          }
+          onExit={() => navigate({ view: 'SERIES', seriesId: route.seriesId }, { restoreScroll: true })}
+          onChangeChapter={(nextChapId) => handleChangeReaderChapter(route.seriesId, nextChapId)}
+          onPageChange={(page) => handleSyncReaderPageUrl(route.seriesId, route.chapterId, page)}
           onRequireAuth={() => openAuth('Entre com sua conta Google para usar este recurso.')}
         />
         <AuthModal

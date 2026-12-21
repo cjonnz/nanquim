@@ -791,16 +791,18 @@ export const yomiFirestore = {
 
   async listChaptersBySeriesPage(
     seriesId: string,
-    pageSize = 50,
+    pageSize = 40,
     cursor: FirestoreCursor = null,
     includeDrafts = false,
+    direction: 'ASC' | 'DESC' = 'ASC',
   ): Promise<FirestorePage<Chapter>> {
     const safeSize = Math.max(1, Math.min(200, pageSize));
+    const dir = direction === 'DESC' ? 'desc' : 'asc';
     const constraints: QueryConstraint[] = [
       where('series_id', '==', seriesId),
       ...(includeDrafts ? [] : [where('published', '==', true)]),
-      orderBy('number', 'asc'),
-      orderBy(documentId(), 'asc'),
+      orderBy('number', dir),
+      orderBy(documentId(), dir),
       ...(cursor ? [startAfter(cursor)] : []),
       limit(safeSize + 1),
     ];
@@ -1003,33 +1005,22 @@ export const yomiFirestore = {
     chapterId?: string | null,
     includeModerated = false,
   ): Promise<CommentItem[]> {
-    try {
-      const q = includeModerated
-        ? query(collection(db, 'comments'), where('series_id', '==', seriesId), limit(150))
-        : query(
-            collection(db, 'comments'),
-            where('series_id', '==', seriesId),
-            where('status', '==', 'VISIBLE'),
-            limit(150),
-          );
-      const snap = await getDocs(q);
-      const items = snap.docs.map((d) => d.data() as CommentItem);
-      const filtered = chapterId
-        ? items.filter((c) => c.chapter_id === chapterId)
-        : items.filter((c) => !c.chapter_id);
-      return filtered.sort((a, b) => b.created_at.localeCompare(a.created_at));
-    } catch (error) {
-      if (!includeModerated && isPermissionDenied(error)) {
-        warnPublicReadPending('comments');
-        return [];
-      }
-      handleFirestoreError(error, OperationType.LIST, 'comments');
-    }
+    const page = await this.listCommentsPage({
+      seriesId,
+      chapterId: chapterId ?? null,
+      parentCommentId: null,
+      includeModerated,
+      sortBy: 'RECENT',
+      pageSize: 50,
+      cursor: null,
+    });
+    return page.items;
   },
 
   async createComment(input: {
     seriesId: string;
     chapterId?: string | null;
+    parentCommentId?: string | null;
     username: string;
     userAvatar?: string;
     content: string;
@@ -1040,10 +1031,14 @@ export const yomiFirestore = {
     if (!content) throw new Error('Escreva um comentário antes de enviar.');
 
     const id = `cmt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const normalizedChapterId = input.chapterId || null;
+    const normalizedParentId = input.parentCommentId || null;
+    const timestamp = nowIso();
     const item: CommentItem = {
       id,
       series_id: input.seriesId,
-      chapter_id: input.chapterId || null,
+      chapter_id: normalizedChapterId,
+      parent_comment_id: normalizedParentId,
       user_id: user.uid,
       username: input.username,
       user_avatar: input.userAvatar || '',
@@ -1051,43 +1046,201 @@ export const yomiFirestore = {
       is_spoiler: !!input.isSpoiler,
       status: 'VISIBLE',
       likes_count: 0,
-      created_at: nowIso(),
+      reply_count: 0,
+      created_at: timestamp,
     };
     try {
-      await setDoc(doc(db, 'comments', id), item);
+      if (normalizedParentId) {
+        const parentRef = doc(db, 'comments', normalizedParentId);
+        await runTransaction(db, async (tx) => {
+          const parentSnap = await tx.get(parentRef);
+          if (!parentSnap.exists()) {
+            throw new Error('O comentário original não foi encontrado.');
+          }
+          const parentData = parentSnap.data() as CommentItem;
+          if (parentData.parent_comment_id) {
+            throw new Error('Respostas aceitam apenas 1 nível de encadeamento.');
+          }
+          if (parentData.status !== 'VISIBLE') {
+            throw new Error('Não é possível responder a este comentário.');
+          }
+          if (
+            parentData.series_id !== input.seriesId ||
+            (parentData.chapter_id || null) !== normalizedChapterId
+          ) {
+            throw new Error('A resposta deve pertencer à mesma obra e capítulo do comentário original.');
+          }
+          tx.set(doc(db, 'comments', id), item);
+          tx.update(parentRef, {
+            reply_count: Math.max(0, Number(parentData.reply_count || 0)) + 1,
+            updated_at: timestamp,
+          });
+        });
+      } else {
+        await setDoc(doc(db, 'comments', id), item);
+      }
       return item;
     } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message.includes('nível') ||
+          error.message.includes('original') ||
+          error.message.includes('responder') ||
+          error.message.includes('mesma obra'))
+      ) {
+        throw error;
+      }
       handleFirestoreError(error, OperationType.CREATE, `comments/${id}`);
+    }
+  },
+
+  async updateOwnComment(
+    commentId: string,
+    content: string,
+    isSpoiler: boolean,
+  ): Promise<void> {
+    requireVerifiedAuth();
+    const clean = sanitizeText(content, 1000);
+    if (!clean) throw new Error('O comentário não pode ficar vazio.');
+    try {
+      await updateDoc(doc(db, 'comments', commentId), {
+        content: clean,
+        is_spoiler: isSpoiler,
+        updated_at: nowIso(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `comments/${commentId}`);
     }
   },
 
   async listAllCommentsForAdmin(maxCount = 120): Promise<CommentItem[]> {
     try {
-      const snap = await getDocs(query(collection(db, 'comments'), limit(maxCount)));
-      return snap.docs
-        .map((d) => d.data() as CommentItem)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const snap = await getDocs(
+        query(collection(db, 'comments'), orderBy('created_at', 'desc'), limit(maxCount)),
+      );
+      return snap.docs.map((d) => d.data() as CommentItem);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'comments');
     }
   },
 
-  async listCommentsPage(
-    pageSize = 50,
-    cursor: FirestoreCursor = null,
-  ): Promise<FirestorePage<CommentItem>> {
-    const safeSize = Math.max(1, Math.min(200, pageSize));
+  async listCommentsPage(params: {
+    seriesId: string;
+    chapterId?: string | null;
+    parentCommentId?: string | null;
+    includeModerated?: boolean;
+    sortBy?: 'RECENT' | 'TOP';
+    pageSize?: number;
+    cursor?: FirestoreCursor;
+  }): Promise<FirestorePage<CommentItem>> {
+    const safeSize = Math.max(1, Math.min(100, params.pageSize ?? 20));
+    const chapterId = params.chapterId ?? null;
+    const parentCommentId = params.parentCommentId ?? null;
+    const sortBy = params.sortBy ?? 'RECENT';
     const constraints: QueryConstraint[] = [
-      orderBy('created_at', 'desc'),
-      orderBy(documentId(), 'desc'),
-      ...(cursor ? [startAfter(cursor)] : []),
+      where('series_id', '==', params.seriesId),
+      where('chapter_id', '==', chapterId),
+      where('parent_comment_id', '==', parentCommentId),
+      ...(params.includeModerated ? [] : [where('status', '==', 'VISIBLE')]),
+      ...(sortBy === 'TOP'
+        ? [orderBy('likes_count', 'desc'), orderBy('created_at', 'desc'), orderBy(documentId(), 'desc')]
+        : [orderBy('created_at', 'desc'), orderBy(documentId(), 'desc')]),
+      ...(params.cursor ? [startAfter(params.cursor)] : []),
       limit(safeSize + 1),
     ];
     try {
       const snap = await getDocs(query(collection(db, 'comments'), ...constraints));
       return sliceFirestorePage<CommentItem>(snap.docs, safeSize);
     } catch (error) {
+      if (!params.includeModerated && isPermissionDenied(error)) {
+        warnPublicReadPending('comments');
+        return { items: [], lastDoc: null, hasMore: false };
+      }
       handleFirestoreError(error, OperationType.LIST, 'comments');
+    }
+  },
+
+  async listCommentReplies(
+    parentCommentId: string,
+    includeModerated = false,
+    maxCount = 40,
+  ): Promise<CommentItem[]> {
+    const constraints: QueryConstraint[] = [
+      where('parent_comment_id', '==', parentCommentId),
+      ...(includeModerated ? [] : [where('status', '==', 'VISIBLE')]),
+      orderBy('created_at', 'asc'),
+      orderBy(documentId(), 'asc'),
+      limit(Math.max(1, Math.min(100, maxCount))),
+    ];
+    try {
+      const snap = await getDocs(query(collection(db, 'comments'), ...constraints));
+      return snap.docs.map((d) => d.data() as CommentItem);
+    } catch (error) {
+      if (!includeModerated && isPermissionDenied(error)) {
+        return [];
+      }
+      handleFirestoreError(error, OperationType.LIST, `comments?parent=${parentCommentId}`);
+    }
+  },
+
+  async listUserCommentLikes(): Promise<Set<string>> {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) return new Set();
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'commentLikes'), where('user_id', '==', user.uid), limit(500)),
+      );
+      return new Set(
+        snap.docs
+          .map((d) => (d.data() as { comment_id?: string }).comment_id || '')
+          .filter(Boolean),
+      );
+    } catch {
+      return new Set();
+    }
+  },
+
+  async toggleCommentLike(commentId: string): Promise<{ liked: boolean; likesCount: number }> {
+    const user = requireVerifiedAuth();
+    const commentRef = doc(db, 'comments', commentId);
+    const likeRef = doc(db, 'commentLikes', `${commentId}_${user.uid}`);
+    try {
+      return await runTransaction(db, async (tx) => {
+        const [commentSnap, likeSnap] = await Promise.all([
+          tx.get(commentRef),
+          tx.get(likeRef),
+        ]);
+        if (!commentSnap.exists()) {
+          throw new Error('Comentário não encontrado.');
+        }
+        const commentData = commentSnap.data() as CommentItem;
+        if (commentData.status !== 'VISIBLE') {
+          throw new Error('Não é possível curtir um comentário removido ou oculto.');
+        }
+        const currentLikes = Math.max(0, Number(commentData.likes_count || 0));
+        if (likeSnap.exists()) {
+          const nextLikes = Math.max(0, currentLikes - 1);
+          tx.delete(likeRef);
+          tx.update(commentRef, { likes_count: nextLikes, updated_at: nowIso() });
+          return { liked: false, likesCount: nextLikes };
+        }
+        const nextLikes = currentLikes + 1;
+        tx.set(likeRef, {
+          comment_id: commentId,
+          user_id: user.uid,
+          created_at: nowIso(),
+        });
+        tx.update(commentRef, { likes_count: nextLikes, updated_at: nowIso() });
+        return { liked: true, likesCount: nextLikes };
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message.includes('não encontrado') || error.message.includes('Não é possível curtir'))
+      ) {
+        throw error;
+      }
+      handleFirestoreError(error, OperationType.UPDATE, `comments/${commentId}`);
     }
   },
 
@@ -1136,17 +1289,68 @@ export const yomiFirestore = {
     }
   },
 
-  async deleteComment(commentId: string): Promise<void> {
+  async deleteComment(
+    commentId: string,
+    parentCommentId?: string | null,
+  ): Promise<'DELETED' | 'SOFT_DELETED' | 'NOOP'> {
     requireVerifiedAuth();
     try {
-      await deleteDoc(doc(db, 'comments', commentId));
-      await this.appendAuditLog({
-        action: 'COMMENT_DELETE',
-        targetType: 'COMMENT',
-        targetId: commentId,
-        result: 'SUCCESS',
-        details: `Comentário ${commentId} excluído permanentemente`,
-      });
+      let outcome: 'DELETED' | 'SOFT_DELETED' | 'NOOP' = 'DELETED';
+      if (parentCommentId) {
+        const commentRef = doc(db, 'comments', commentId);
+        const parentRef = doc(db, 'comments', parentCommentId);
+        outcome = await runTransaction(db, async (tx) => {
+          const [commentSnap, parentSnap] = await Promise.all([
+            tx.get(commentRef),
+            tx.get(parentRef),
+          ]);
+          // Idempotent guard: never decrement reply_count if reply no longer exists
+          if (!commentSnap.exists()) {
+            return 'NOOP' as const;
+          }
+          tx.delete(commentRef);
+          if (parentSnap.exists() && (parentSnap.data() as CommentItem).status === 'VISIBLE') {
+            const currentCount = Number((parentSnap.data() as CommentItem).reply_count || 0);
+            tx.update(parentRef, {
+              reply_count: Math.max(0, currentCount - 1),
+              updated_at: nowIso(),
+            });
+          }
+          return 'DELETED' as const;
+        });
+      } else {
+        // Soft-delete parent comments that already have replies to prevent orphaned threads
+        const commentRef = doc(db, 'comments', commentId);
+        outcome = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(commentRef);
+          if (!snap.exists()) return 'NOOP' as const;
+          const data = snap.data() as CommentItem;
+          if ((data.reply_count || 0) > 0) {
+            tx.update(commentRef, {
+              content: '[Comentário removido]',
+              is_spoiler: false,
+              status: 'DELETED',
+              updated_at: nowIso(),
+            });
+            return 'SOFT_DELETED' as const;
+          }
+          tx.delete(commentRef);
+          return 'DELETED' as const;
+        });
+      }
+      if (outcome !== 'NOOP') {
+        await this.appendAuditLog({
+          action: outcome === 'SOFT_DELETED' ? 'COMMENT_SOFT_DELETE' : 'COMMENT_DELETE',
+          targetType: 'COMMENT',
+          targetId: commentId,
+          result: 'SUCCESS',
+          details:
+            outcome === 'SOFT_DELETED'
+              ? `Comentário ${commentId} marcado como removido (respostas preservadas)`
+              : `Comentário ${commentId} excluído permanentemente`,
+        });
+      }
+      return outcome;
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `comments/${commentId}`);
     }
@@ -1429,7 +1633,7 @@ export const yomiFirestore = {
       maintenance_mode: false,
       allow_new_registrations: true,
       adSenseReady: false,
-      offline_downloads_enabled: true,
+      offline_downloads_enabled: false,
       comments_enabled: true,
       institutional_notice: '',
       updated_at: nowIso(),
@@ -1460,7 +1664,7 @@ export const yomiFirestore = {
       maintenance_mode: false,
       allow_new_registrations: true,
       adSenseReady: false,
-      offline_downloads_enabled: true,
+      offline_downloads_enabled: false,
       comments_enabled: true,
       institutional_notice: '',
       updated_at: nowIso(),
