@@ -1,0 +1,320 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private reader account record containing PII and verified registration fields.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]{3,24}$" },
+        "first_name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "last_name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "full_name": { "type": "string", "minLength": 3, "maxLength": 125 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "avatar_url": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 240 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "MODERATOR", "EDITOR", "READER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "BANNED"] },
+        "status_reason": { "type": "string", "maxLength": 300 },
+        "reading_time_minutes": { "type": "number" },
+        "chapters_read_count": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "first_name", "last_name", "email", "phone", "role", "status", "created_at"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique lowercase public nickname lock document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]{3,24}$" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "created_at"]
+    },
+    "StaffRoleRecord": {
+      "title": "StaffRoleRecord",
+      "description": "Server-validated RBAC role mapping keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "MODERATOR", "EDITOR"] },
+        "assigned_by": { "type": "string", "maxLength": 128 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "assigned_by", "updated_at"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Email-keyed pending invitation for Google-verified staff members.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["ADMIN", "MODERATOR", "EDITOR"] },
+        "invited_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "expires_at_ms": { "type": "number" },
+        "revoked": { "type": "boolean" }
+      },
+      "required": ["email", "role", "invited_by", "created_at"]
+    },
+    "Series": {
+      "title": "Series",
+      "description": "Comic or manga catalog work.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "synopsis": { "type": "string", "maxLength": 2000 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "cover_url": { "type": "string", "maxLength": 800 },
+        "genres": { "type": "array" },
+        "status": { "type": "string", "enum": ["EM_LANCAMENTO", "FINALIZADO", "HIATO"] },
+        "language": { "type": "string", "maxLength": 32 },
+        "rating_avg": { "type": "number" },
+        "rating_count": { "type": "number" },
+        "views_count": { "type": "number" },
+        "chapters_count": { "type": "number" },
+        "published": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "author", "status", "published", "created_at", "updated_at"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Chapter metadata for a comic/manga series.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "series_id": { "type": "string", "maxLength": 128 },
+        "number": { "type": "number" },
+        "title": { "type": "string", "maxLength": 160 },
+        "pages_count": { "type": "number" },
+        "published": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "series_id", "number", "title", "pages_count", "published", "created_at"]
+    },
+    "ChapterPagesDoc": {
+      "title": "ChapterPagesDoc",
+      "description": "Ordered image page manifest for a chapter stored in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "chapter_id": { "type": "string", "maxLength": 128 },
+        "series_id": { "type": "string", "maxLength": 128 },
+        "published": { "type": "boolean" },
+        "pages": { "type": "array" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chapter_id", "series_id", "published", "pages"]
+    },
+    "CommentItem": {
+      "title": "CommentItem",
+      "description": "Series or chapter reader comment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "series_id": { "type": "string", "maxLength": 128 },
+        "chapter_id": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 24 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "is_spoiler": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["VISIBLE", "HIDDEN", "DELETED"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["series_id", "user_id", "username", "content", "status", "created_at"]
+    },
+    "ReportItem": {
+      "title": "ReportItem",
+      "description": "User moderation report.",
+      "type": "object",
+      "properties": {
+        "reporter_id": { "type": "string", "maxLength": 128 },
+        "target_type": { "type": "string", "enum": ["COMMENT", "SERIES", "CHAPTER"] },
+        "target_id": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "DISMISSED"] },
+        "resolution_note": { "type": "string", "maxLength": 500 },
+        "resolved_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporter_id", "target_type", "target_id", "reason", "status", "created_at"]
+    },
+    "SuggestionItem": {
+      "title": "SuggestionItem",
+      "description": "Community suggestion or title request.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "category": { "type": "string", "enum": ["OBRA", "RECURSO", "CORRECAO"] },
+        "status": { "type": "string", "enum": ["PENDENTE", "EM_ANALISE", "APROVADA", "IMPLEMENTADA", "RECUSADA"] },
+        "votes_count": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "username", "title", "description", "category", "status", "votes_count", "created_at"]
+    },
+    "ReadingProgress": {
+      "title": "ReadingProgress",
+      "description": "Per-user chapter reading progress.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "series_id": { "type": "string", "maxLength": 128 },
+        "chapter_id": { "type": "string", "maxLength": 128 },
+        "page": { "type": "number" },
+        "total_pages": { "type": "number" },
+        "percentage": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "last_read_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "series_id", "chapter_id", "page", "total_pages", "percentage", "completed", "last_read_at"]
+    },
+    "PageNote": {
+      "title": "PageNote",
+      "description": "Private reader note bound to a page.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "series_id": { "type": "string", "maxLength": 128 },
+        "chapter_id": { "type": "string", "maxLength": 128 },
+        "page_number": { "type": "number" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "series_id", "chapter_id", "page_number", "text", "updated_at"]
+    },
+    "ProcessingUploadJob": {
+      "title": "ProcessingUploadJob",
+      "description": "PDF processing upload job tracked in AdminView.",
+      "type": "object",
+      "properties": {
+        "series_id": { "type": "string", "maxLength": 128 },
+        "chapter_id": { "type": "string", "maxLength": 128 },
+        "stage": { "type": "string", "enum": ["VALIDATING", "EXTRACTING", "UPLOADING", "COMPLETED", "FAILED", "CANCELLED"] },
+        "created_by": { "type": "string", "maxLength": 128 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["series_id", "chapter_id", "stage", "created_by", "created_at"]
+    },
+    "AuditLogItem": {
+      "title": "AuditLogItem",
+      "description": "Append-only staff audit log.",
+      "type": "object",
+      "properties": {
+        "actor_uid": { "type": "string", "maxLength": 128 },
+        "actor_email": { "type": "string", "maxLength": 160 },
+        "actor_role": { "type": "string", "enum": ["OWNER", "ADMIN", "MODERATOR", "EDITOR"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "target_type": { "type": "string", "maxLength": 40 },
+        "target_id": { "type": "string", "maxLength": 128 },
+        "result": { "type": "string", "enum": ["SUCCESS", "FAILURE"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actor_uid", "actor_email", "actor_role", "action", "target_type", "target_id", "details", "created_at"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Platform feature flags.",
+      "type": "object",
+      "properties": {
+        "maintenance_mode": { "type": "boolean" },
+        "allow_new_registrations": { "type": "boolean" },
+        "adSenseReady": { "type": "boolean" },
+        "offline_downloads_enabled": { "type": "boolean" },
+        "comments_enabled": { "type": "boolean" },
+        "institutional_notice": { "type": "string", "maxLength": 300 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["maintenance_mode", "allow_new_registrations", "adSenseReady", "offline_downloads_enabled", "comments_enabled"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private reader account PII and counters; readable only by owner/admin."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Public uniqueness lock for immutable lowercase @usernames."
+    },
+    "/staffRoles/{uid}": {
+      "schema": { "$ref": "#/entities/StaffRoleRecord" },
+      "description": "RBAC role grants managed exclusively by OWNER."
+    },
+    "/staffInvites/{email}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Pending role invitations keyed by normalized Google email."
+    },
+    "/series/{seriesId}": {
+      "schema": { "$ref": "#/entities/Series" },
+      "description": "Catalog works; public read when published, staff write for EDITOR+."
+    },
+    "/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "Chapter metadata documents."
+    },
+    "/chapterPages/{chapterId}": {
+      "schema": { "$ref": "#/entities/ChapterPagesDoc" },
+      "description": "Ordered rendered page manifest referencing Firebase Storage."
+    },
+    "/readingProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "Private per-user chapter reading progress."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "Private per-user page bookmarks."
+    },
+    "/pageNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/PageNote" },
+      "description": "Private per-user page notes."
+    },
+    "/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/ReadingProgress" },
+      "description": "User reading collections."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommentItem" },
+      "description": "Series and chapter reader comments."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportItem" },
+      "description": "Moderation reports."
+    },
+    "/suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/SuggestionItem" },
+      "description": "Community requests and voting."
+    },
+    "/suggestionVotes/{voteId}": {
+      "schema": { "$ref": "#/entities/SuggestionItem" },
+      "description": "Per-user vote deduplication doc ({suggestionId}_{uid})."
+    },
+    "/ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/Series" },
+      "description": "Per-user series star rating ({seriesId}_{uid})."
+    },
+    "/uploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/ProcessingUploadJob" },
+      "description": "Staff PDF processing jobs."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogItem" },
+      "description": "Immutable staff audit trail."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global platform configuration."
+    }
+  }
+}

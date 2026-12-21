@@ -1,0 +1,432 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Light Mode — Papel Washi (default :root) */
+:root {
+  --color-background: #F6F2EA;
+  --color-surface: #FFFDF9;
+  --color-surface-elevated: #EFE9DD;
+  --color-surface-soft: rgba(23, 22, 20, 0.035);
+  --color-surface-hover: rgba(23, 22, 20, 0.065);
+  --color-header-bg: rgba(246, 242, 234, 0.88);
+  --color-header-bg-top: rgba(246, 242, 234, 0.72);
+  --color-footer-bg: #EFE9DD;
+  --color-modal-bg: rgba(255, 253, 249, 0.97);
+  --color-backdrop: rgba(16, 17, 20, 0.56);
+
+  --color-primary: #C92A2A;
+  --color-primary-hover: #A61E1E;
+  --color-primary-soft: rgba(201, 42, 42, 0.10);
+  --color-primary-ring: rgba(201, 42, 42, 0.55);
+  --color-gold: #B07D1E;
+  --color-gold-soft: rgba(176, 125, 30, 0.12);
+  --color-manhwa: #5B46B8;
+  --color-manhwa-soft: rgba(91, 70, 184, 0.11);
+
+  --color-text: #171614;
+  --color-text-muted: #6B665D;
+  --color-tagline: #524E47;
+  --color-border: rgba(23, 22, 20, 0.10);
+  --color-border-strong: rgba(23, 22, 20, 0.18);
+  --color-white: #FFFFFF;
+
+  --ambient-primary: rgba(201, 42, 42, 0.04);
+  --ambient-gold: rgba(176, 125, 30, 0.05);
+  --washi-opacity: 0.038;
+  --washi-blend: multiply;
+  --halftone-dot: rgba(23, 22, 20, 0.06);
+  --divider-mid: rgba(23, 22, 20, 0.14);
+  --ghost-bg: rgba(255, 253, 249, 0.78);
+  --ghost-bg-hover: rgba(239, 233, 221, 0.96);
+  --ghost-border: rgba(23, 22, 20, 0.18);
+  --primary-shadow: 0 10px 24px -12px rgba(201, 42, 42, 0.42);
+  --primary-shadow-hover: 0 14px 30px -12px rgba(201, 42, 42, 0.58);
+  --header-shadow: 0 12px 32px -24px rgba(23, 22, 20, 0.22);
+  --skeleton-base: #EAE3D5;
+  --skeleton-sheen: rgba(255, 253, 249, 0.72);
+
+  --font-display: 'Cormorant Garamond', 'Noto Serif JP', Georgia, serif;
+  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-jp: 'Noto Serif JP', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --ease-editorial: cubic-bezier(0.16, 1, 0.3, 1);
+
+  view-transition-name: root;
+}
+
+/* Dark Mode — Nanquim (Noite) */
+.dark {
+  --color-background: #101114;
+  --color-surface: #181A20;
+  --color-surface-elevated: #22252E;
+  --color-surface-soft: rgba(242, 239, 233, 0.04);
+  --color-surface-hover: rgba(242, 239, 233, 0.08);
+  --color-header-bg: rgba(16, 17, 20, 0.90);
+  --color-header-bg-top: rgba(16, 17, 20, 0.72);
+  --color-footer-bg: #0C0D10;
+  --color-modal-bg: rgba(24, 26, 32, 0.96);
+  --color-backdrop: rgba(6, 7, 9, 0.76);
+
+  --color-primary: #E53935;
+  --color-primary-hover: #C92A2A;
+  --color-primary-soft: rgba(229, 57, 53, 0.14);
+  --color-primary-ring: rgba(229, 57, 53, 0.72);
+  --color-gold: #D9A441;
+  --color-gold-soft: rgba(217, 164, 65, 0.14);
+  --color-manhwa: #8B74E8;
+  --color-manhwa-soft: rgba(139, 116, 232, 0.16);
+
+  --color-text: #F2EFE9;
+  --color-text-muted: #9A9892;
+  --color-tagline: #B7B3AA;
+  --color-border: rgba(242, 239, 233, 0.10);
+  --color-border-strong: rgba(242, 239, 233, 0.18);
+
+  --ambient-primary: rgba(229, 57, 53, 0.055);
+  --ambient-gold: rgba(217, 164, 65, 0.05);
+  --washi-opacity: 0.026;
+  --washi-blend: soft-light;
+  --halftone-dot: rgba(242, 239, 233, 0.065);
+  --divider-mid: rgba(242, 239, 233, 0.12);
+  --ghost-bg: rgba(24, 26, 32, 0.62);
+  --ghost-bg-hover: rgba(34, 37, 46, 0.85);
+  --ghost-border: rgba(242, 239, 233, 0.18);
+  --primary-shadow: 0 10px 26px -12px rgba(229, 57, 53, 0.56);
+  --primary-shadow-hover: 0 14px 32px -12px rgba(229, 57, 53, 0.74);
+  --header-shadow: 0 12px 36px -24px rgba(0, 0, 0, 0.90);
+  --skeleton-base: #1D2028;
+  --skeleton-sheen: rgba(242, 239, 233, 0.08);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-background);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 220ms var(--ease-editorial), color 220ms var(--ease-editorial);
+  }
+
+  /* Subtle ambient ink & lacquer wash across the canvas */
+  body {
+    background-image:
+      radial-gradient(62rem 36rem at 86% -8%, var(--ambient-primary), transparent 60%),
+      radial-gradient(50rem 34rem at 10% 18%, var(--ambient-gold), transparent 62%);
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  h3,
+  h4 {
+    font-family: var(--font-sans);
+  }
+
+  .font-editorial {
+    font-family: var(--font-display);
+  }
+
+  .font-jp {
+    font-family: var(--font-jp);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input,
+  textarea,
+  select {
+    user-select: text;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Circular View Transitions API ink-wave theme switch */
+::view-transition-group(root) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+::view-transition-old(root) {
+  animation: none;
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  animation: nanquimThemeWave 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  z-index: 9999;
+}
+
+@keyframes nanquimThemeWave {
+  from {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 0px));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 0px));
+  }
+}
+
+/* Tactile washi paper grain overlay (compositor-safe, adapts to light & dark) */
+.yomi-washi-overlay {
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-size: 220px 220px;
+  opacity: var(--washi-opacity);
+  mix-blend-mode: var(--washi-blend);
+}
+
+/* Authentic comic/manga print halftone screentone pattern */
+.nanquim-halftone,
+.yomi-seigaiha {
+  background-image: radial-gradient(var(--halftone-dot) 1.05px, transparent 1.15px);
+  background-size: 7px 7px;
+}
+
+/* Editorial printmaker crop marks for Light Mode hero plates */
+.nanquim-crop-mark {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  border-color: var(--color-border-strong);
+  opacity: 0.72;
+}
+
+/* Vertical editorial typography */
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* Editorial hairline divider */
+.yomi-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--divider-mid) 15%,
+    var(--divider-mid) 85%,
+    transparent
+  );
+}
+
+/* Physical comic-book spine & stacked-paper edge on hover */
+.nanquim-book-frame {
+  position: relative;
+  transform-style: preserve-3d;
+}
+
+.nanquim-book-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 7px;
+  z-index: 4;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(255, 255, 255, 0.14) 38%,
+    rgba(0, 0, 0, 0.22) 68%,
+    transparent 100%
+  );
+  opacity: 0.65;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-editorial);
+}
+
+.group:hover .nanquim-book-frame::before {
+  opacity: 0.95;
+}
+
+/* Tactile button system — Vermelho-Laca / Risografia */
+.btn-yomi-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    var(--primary-shadow);
+  transition: transform 160ms var(--ease-editorial), filter 160ms var(--ease-editorial), box-shadow 180ms var(--ease-editorial);
+}
+
+.btn-yomi-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
+  transform: translateX(-125%);
+  transition: transform 520ms var(--ease-editorial);
+  pointer-events: none;
+}
+
+.btn-yomi-primary:hover {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    var(--primary-shadow-hover);
+}
+
+.btn-yomi-primary:hover::after {
+  transform: translateX(125%);
+}
+
+.btn-yomi-primary:active {
+  transform: scale(0.975);
+}
+
+.btn-yomi-ghost {
+  background: var(--ghost-bg);
+  border: 1px solid var(--ghost-border);
+  color: var(--color-text);
+  backdrop-filter: blur(10px);
+  transition: transform 160ms var(--ease-editorial), border-color 180ms var(--ease-editorial), background-color 180ms var(--ease-editorial);
+}
+
+.btn-yomi-ghost:hover {
+  border-color: var(--color-primary-ring);
+  background: var(--ghost-bg-hover);
+}
+
+.btn-yomi-ghost:active {
+  transform: scale(0.975);
+}
+
+/* Sliding ink underline link */
+.link-editorial {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.link-editorial::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms var(--ease-editorial);
+}
+
+.link-editorial:hover::after {
+  transform: scaleX(1);
+}
+
+/* Vermilion-lacquer ink stamp (墨 — Nanquim) */
+.yomi-hanko {
+  font-family: var(--font-jp);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  border-radius: 3px;
+  line-height: 1;
+  user-select: none;
+}
+
+/* Crisp hanko stamp impact animation (favorite / mark read) */
+@keyframes inkStampPop {
+  0% {
+    transform: scale(1.38) rotate(-8deg);
+    opacity: 0.5;
+  }
+  55% {
+    transform: scale(0.92) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.animate-ink-stamp {
+  animation: inkStampPop 320ms var(--ease-editorial) both;
+}
+
+/* Tactile paper skeleton shimmer for catalog loading */
+@keyframes paperShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.nanquim-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--skeleton-base);
+}
+
+.nanquim-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-sheen), transparent);
+  animation: paperShimmer 1.35s ease-in-out infinite;
+}
+
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes holoSweep {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.36;
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.group:hover .animate-holo-sweep {
+  animation: holoSweep 1.15s var(--ease-editorial) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

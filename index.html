@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>NANQUIM — Mangás, HQs e Manhwas</title>
+    <meta
+      name="description"
+      content="NANQUIM — Sua biblioteca editorial para ler, colecionar e descobrir mangás, HQs e manhwas."
+    />
+    <meta property="og:title" content="NANQUIM — Mangás, HQs e Manhwas" />
+    <meta
+      property="og:description"
+      content="NANQUIM — Sua biblioteca editorial para ler, colecionar e descobrir mangás, HQs e manhwas."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/brand/icons/yomi-icon-512.png" />
+    <meta name="theme-color" content="#101114" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="NANQUIM" />
+    <link rel="icon" type="image/svg+xml" href="/assets/brand/favicon/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/assets/brand/favicon/favicon-16x16.png" />
+    <link rel="shortcut icon" href="/assets/brand/favicon/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/brand/favicon/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Noto+Serif+JP:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('nanquim_theme');
+          var isLight =
+            stored === 'light' ||
+            (!stored && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+          var root = document.documentElement;
+          if (isLight) {
+            root.classList.remove('dark');
+            root.classList.add('light');
+            root.style.colorScheme = 'light';
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#F6F2EA');
+          } else {
+            root.classList.add('dark');
+            root.classList.remove('light');
+            root.style.colorScheme = 'dark';
+          }
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-[var(--color-background)] text-[var(--color-text)] antialiased selection:bg-[var(--color-primary)]/25 selection:text-[var(--color-text)]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

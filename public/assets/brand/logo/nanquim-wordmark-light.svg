@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 52" fill="none">
+  <text
+    x="2"
+    y="35"
+    fill="#171614"
+    font-family="'Cormorant Garamond', Georgia, 'Times New Roman', serif"
+    font-size="38"
+    font-weight="700"
+    letter-spacing="5.5"
+  >NANQUIM</text>
+  <path d="M3 43H246L258 41.6C251 44 242 45.2 232 45.2H3V43Z" fill="url(#nqmWmLight)" />
+  <defs>
+    <linearGradient id="nqmWmLight" x1="3" y1="43" x2="258" y2="43" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C92A2A" />
+      <stop offset="78%" stop-color="#C92A2A" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#B07D1E" stop-opacity="0.92" />
+    </linearGradient>
+  </defs>
+</svg>

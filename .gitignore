@@ -1,0 +1,12 @@
+node_modules
+dist
+.DS_Store
+*.log
+
+# Environment & secrets (NEVER commit service account keys)
+.env
+.env.local
+.env.*.local
+*firebase-adminsdk*.json
+service-account*.json
+.firebase

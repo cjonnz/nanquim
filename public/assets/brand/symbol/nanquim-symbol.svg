@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <rect width="96" height="96" rx="22" fill="#101114" />
+  <rect x="5.5" y="5.5" width="85" height="85" rx="17" stroke="#F2EFE9" stroke-opacity="0.14" stroke-width="1.5" />
+  <!-- Subtle gold crop-registration corner ticks -->
+  <path d="M72 13H81V22" stroke="#D9A441" stroke-width="1.8" stroke-opacity="0.82" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M24 83H15V74" stroke="#D9A441" stroke-width="1.8" stroke-opacity="0.45" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Architectural G-Pen calligraphy nib pointing down -->
+  <path
+    d="M48 72L28 41.5L35.8 22H60.2L68 41.5L48 72Z"
+    fill="#F2EFE9"
+  />
+  <!-- Side wing bevel cuts (gives authentic G-Pen silhouette) -->
+  <path d="M28 41.5L36.5 38L39.5 22H35.8L28 41.5Z" fill="#DFDBD2" />
+  <path d="M68 41.5L59.5 38L56.5 22H60.2L68 41.5Z" fill="#DFDBD2" />
+  <!-- Ferrule bar in antique gold -->
+  <rect x="34.5" y="13.5" width="27" height="5.5" rx="2" fill="#D9A441" />
+  <!-- Etched ink slit -->
+  <path d="M48 72V43" stroke="#101114" stroke-width="3" stroke-linecap="square" />
+  <!-- Breather hole -->
+  <circle cx="48" cy="40.5" r="5" fill="#101114" />
+  <!-- Vermilion-lacquer droplet inside breather hole -->
+  <circle cx="48" cy="40.5" r="2.4" fill="#E53935" />
+  <!-- Signature vermilion ink drop hanging just below the tip -->
+  <path
+    d="M48 74.5C48 74.5 53.5 79.4 53.5 82.8C53.5 85.8 51.0 88 48 88C45.0 88 42.5 85.8 42.5 82.8C42.5 79.4 48 74.5 48 74.5Z"
+    fill="#E53935"
+  />
+</svg>

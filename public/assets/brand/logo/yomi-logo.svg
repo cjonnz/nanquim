@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 120" fill="none">
+  <!-- Y -->
+  <path
+    d="M16 14H36V17L30 18.5L46 45L62 18.5L56 17V14H74V17L67 19L49.5 48.5V65L57 66.5V70H31V66.5L39 65V49L21.5 19L16 17V14Z"
+    fill="#F5F0F2"
+  />
+  <!-- Artistic brush O -->
+  <g transform="translate(132 42)">
+    <path
+      d="M20 -21C14 -26 6 -28 -2 -28C-17 -28 -29 -15 -29 0C-29 16 -16 29 0 29C14 29 26 20 28 7C29 1 27 -5 24 -10C22 -13 24 -16 27 -13C32 -7 34 1 32 10C29 24 16 33 0 33C-19 33 -34 18 -34 -1C-34 -19 -20 -33 -1 -33C9 -33 18 -29 25 -22C28 -19 23 -18 20 -21Z"
+      fill="#F12D70"
+    />
+    <path
+      d="M-24 -6C-22 -18 -11 -26 1 -26C7 -26 13 -24 17 -21"
+      stroke="#F12D70"
+      stroke-width="3.2"
+      stroke-linecap="round"
+      stroke-opacity="0.72"
+    />
+    <path
+      d="M22 -18C27 -14 31 -9 33 -3"
+      stroke="#F12D70"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-opacity="0.65"
+    />
+  </g>
+  <!-- M -->
+  <path
+    d="M196 14H214L235.5 55L257 14H275V17L267 19L270 65L278 66.5V70H254V66.5L261.5 65L259 24L237 66H232L210 24L207 65L214.5 66.5V70H192V66.5L199.5 65L203 19L196 17V14Z"
+    fill="#F5F0F2"
+  />
+  <!-- I -->
+  <path
+    d="M312 14H338V17L330 18.5V65L338 66.5V70H312V66.5L320 65V18.5L312 17V14Z"
+    fill="#F5F0F2"
+  />
+  <!-- Thin asymmetric red calligraphic underline -->
+  <path
+    d="M18 78.5H346C355 78.5 362 77.6 368 76.2C363 79.4 355 81 345 81H18V78.5Z"
+    fill="#F12D70"
+  />
+  <!-- Official tagline: LEIA · DESCUBRA · EXPLORE -->
+  <text
+    x="19"
+    y="107"
+    fill="#C6B8CA"
+    font-family="Manrope, sans-serif"
+    font-size="13.5"
+    font-weight="500"
+    letter-spacing="2.45"
+  >
+    LEIA<tspan fill="#F12D70" dx="5">·</tspan><tspan dx="5">DESCUBRA</tspan><tspan fill="#F12D70" dx="5">·</tspan><tspan dx="5">EXPLORE</tspan>
+  </text>
+</svg>

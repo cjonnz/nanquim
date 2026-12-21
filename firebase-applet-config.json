@@ -1,0 +1,12 @@
+{
+  "projectId": "yomi-comics",
+  "appId": "1:615413428443:web:6058fb9d1e645fa52ddcfe",
+  "apiKey": "AIzaSyCbyG-rhvYhWfPk8WtxcOrjaU5RsqiQ9gQ",
+  "authDomain": "yomi-comics.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "yomi-comics.firebasestorage.app",
+  "messagingSenderId": "615413428443",
+  "measurementId": "G-R8QX8S2YDW",
+  "oAuthClientId": "",
+  "recaptchaSiteKey": ""
+}
