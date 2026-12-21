@@ -43,6 +43,14 @@ service cloud.firestore {
       return isActiveVerifiedUser() && request.auth.uid == userId;
     }
 
+    function canCreateOwnProfile(userId) {
+      return isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().email.lower() == request.auth.token.email.lower();
+    }
+
     // Exclusive OWNER requires verified email + Firebase Auth Custom Claim (owner == true)
     // assigned strictly via trusted Firebase Admin SDK environment.
     function isRootOwner() {
@@ -113,15 +121,16 @@ service cloud.firestore {
     // =========================================================================
     function isValidUserAccount(data) {
       return data.keys().hasAll([
-          'uid', 'username', 'first_name', 'last_name', 'full_name',
+          'id', 'uid', 'username', 'first_name', 'last_name', 'full_name',
           'email', 'phone', 'role', 'status', 'created_at'
         ])
         && data.keys().hasOnly([
-          'uid', 'username', 'first_name', 'last_name', 'full_name',
+          'id', 'uid', 'username', 'first_name', 'last_name', 'full_name',
           'email', 'phone', 'avatar_url', 'banner_url', 'bio', 'role', 'status',
           'status_reason', 'reading_time_minutes', 'chapters_read_count',
           'created_at', 'updated_at'
         ])
+        && data.id is string && data.id == data.uid
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.username is string && data.username.matches('^[a-z0-9_]{3,24}$')
         && data.first_name is string && data.first_name.size() >= 1 && data.first_name.size() <= 60
@@ -438,15 +447,27 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidId(userId)
-        && isOwner(userId)
+      allow create: if canCreateOwnProfile(userId)
         && isValidUserAccount(incoming())
-        && incoming().uid == request.auth.uid
-        && incoming().email.lower() == request.auth.token.email.lower()
         && incoming().status == 'ACTIVE'
         && (
           (isRootOwner() && incoming().role == 'OWNER')
-          || (!isRootOwner() && incoming().role == 'READER')
+          || (
+            !isRootOwner()
+            && incoming().role == 'READER'
+          )
+          || (
+            !isRootOwner()
+            && incoming().role in ['ADMIN', 'MODERATOR', 'EDITOR']
+            && exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower()))
+            && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data.email == request.auth.token.email.lower()
+            && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data.role == incoming().role
+            && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data.get('revoked', false) == false
+            && (
+              !('expires_at_ms' in get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data)
+              || get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data.expires_at_ms > request.time.toMillis()
+            )
+          )
         );
       allow update: if isValidId(userId)
         && isValidUserAccount(incoming())

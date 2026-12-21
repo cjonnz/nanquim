@@ -64,6 +64,13 @@ await testEnv.withSecurityRulesDisabled(async (context) => {
     status: 'SUSPENDED',
     created_at: new Date().toISOString(),
   });
+  await setDoc(doc(db, 'staffInvites', 'editor@example.com'), {
+    email: 'editor@example.com',
+    role: 'EDITOR',
+    invited_by: 'owner',
+    created_at: new Date().toISOString(),
+    expires_at_ms: Date.now() + 60 * 60 * 1000,
+  });
 });
 
 const verified = testEnv.authenticatedContext('active', {
@@ -92,6 +99,76 @@ const suspendedOwner = testEnv.authenticatedContext('owner-suspended', {
   email_verified: true,
   owner: true,
 });
+
+const newUser = testEnv.authenticatedContext('newuser', {
+  email: 'newuser@example.com',
+  email_verified: true,
+});
+const unverifiedNewUser = testEnv.authenticatedContext('new-user-unverified', {
+  email: 'new-user-unverified@example.com',
+  email_verified: false,
+});
+const invitedEditor = testEnv.authenticatedContext('invited-editor', {
+  email: 'editor@example.com',
+  email_verified: true,
+});
+
+const newUserProfile = {
+  id: 'newuser',
+  uid: 'newuser',
+  username: 'new_user',
+  first_name: 'New',
+  last_name: 'User',
+  full_name: 'New User',
+  email: 'newuser@example.com',
+  phone: '',
+  role: 'READER',
+  status: 'ACTIVE',
+  reading_time_minutes: 0,
+  chapters_read_count: 0,
+  created_at: new Date().toISOString(),
+};
+
+await assertSucceeds(setDoc(doc(newUser.firestore(), 'users', 'newuser'), newUserProfile));
+await assertSucceeds(setDoc(doc(owner.firestore(), 'users', 'owner'), {
+  id: 'owner',
+  uid: 'owner',
+  username: 'admin',
+  first_name: 'Root',
+  last_name: 'Owner',
+  full_name: 'Root Owner',
+  email: 'jonjoaoneves@gmail.com',
+  phone: '',
+  role: 'OWNER',
+  status: 'ACTIVE',
+  reading_time_minutes: 0,
+  chapters_read_count: 0,
+  created_at: new Date().toISOString(),
+}));
+await assertSucceeds(setDoc(doc(invitedEditor.firestore(), 'users', 'invited-editor'), {
+  ...newUserProfile,
+  id: 'invited-editor',
+  uid: 'invited-editor',
+  username: 'editor_user',
+  email: 'editor@example.com',
+  role: 'EDITOR',
+}));
+await assertFails(setDoc(doc(unverifiedNewUser.firestore(), 'users', 'new-user-unverified'), {
+  ...newUserProfile,
+  id: 'new-user-unverified',
+  uid: 'new-user-unverified',
+  username: 'unverified_user',
+  email: 'new-user-unverified@example.com',
+}));
+await assertFails(setDoc(doc(newUser.firestore(), 'users', 'new-user'), {
+  ...newUserProfile,
+  role: 'ADMIN',
+}));
+await assertFails(setDoc(doc(newUser.firestore(), 'users', 'other-user'), {
+  ...newUserProfile,
+  id: 'other-user',
+  uid: 'other-user',
+}));
 
 await assertSucceeds(setDoc(doc(verified.firestore(), 'readingProgress', 'active-progress'), {
   id: 'active-progress',

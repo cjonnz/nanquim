@@ -25,6 +25,7 @@ const firestoreAssertions: Array<{ name: string; pattern: RegExp }> = [
   { name: 'Verified email + Custom Claim owner==true on isRootOwner', pattern: /function isRootOwner\(\)[\s\S]*isVerifiedUser\(\)[\s\S]*request\.auth\.token\.owner == true[\s\S]*jonjoaoneves@gmail\.com/ },
   { name: 'Phone is optional for all users in isValidUserAccount', pattern: /data\.phone\.size\(\) == 0 \|\| \(data\.phone\.size\(\) >= 10 && data\.phone\.size\(\) <= 20\)/ },
   { name: 'PII isolation on users/{userId}', pattern: /match \/users\/\{userId\}[\s\S]*allow get: if isOwner\(userId\) \|\| isAdmin\(\);/ },
+  { name: 'Profile creation does not depend on existing active profile', pattern: /function canCreateOwnProfile\(userId\)[\s\S]*isVerifiedUser\(\)[\s\S]*request\.auth\.uid == userId/ },
   { name: 'Immutable username and email on users update', pattern: /incoming\(\)\.username == existing\(\)\.username[\s\S]*incoming\(\)\.email == existing\(\)\.email/ },
   { name: 'Owner record protection helper', pattern: /function isNotOwnerRecord\(data\)[\s\S]*jonjoaoneves@gmail\.com/ },
   { name: 'Staff roles exclusive OWNER delete', pattern: /match \/staffRoles\/\{uid\}[\s\S]*allow delete: if isValidId\(uid\) && isRootOwner\(\)/ },
