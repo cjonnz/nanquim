@@ -69,6 +69,28 @@ service cloud.firestore {
         && (!('role' in data) || data.role != 'OWNER');
     }
 
+    function hasActiveEntitlement() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/userEntitlements/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userEntitlements/$(request.auth.uid)).data.has_active_subscription == true
+        && get(/databases/$(database)/documents/userEntitlements/$(request.auth.uid)).data.status in ['ACTIVE', 'TRIALING']
+        && get(/databases/$(database)/documents/userEntitlements/$(request.auth.uid)).data.valid_until_ms is number
+        && get(/databases/$(database)/documents/userEntitlements/$(request.auth.uid)).data.valid_until_ms > request.time.toMillis();
+    }
+
+    function isChapterAccessAllowed(chapterData) {
+      return !('access_tier' in chapterData)
+        || chapterData.access_tier == 'FREE'
+        || hasActiveEntitlement()
+        || canManageCatalog();
+    }
+
+    function canReadChapterByParent(chapterId) {
+      return exists(/databases/$(database)/documents/chapters/$(chapterId))
+        && get(/databases/$(database)/documents/chapters/$(chapterId)).data.published == true
+        && isChapterAccessAllowed(get(/databases/$(database)/documents/chapters/$(chapterId)).data);
+    }
+
     // =========================================================================
     // Validation Blueprints
     // =========================================================================
@@ -142,7 +164,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'series_id', 'number', 'title', 'volume', 'pages_count',
-          'published', 'storage_folder', 'pdf_file_name', 'created_at', 'updated_at'
+          'published', 'access_tier', 'storage_folder', 'pdf_file_name', 'created_at', 'updated_at'
         ])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && data.series_id is string && data.series_id.size() >= 1 && data.series_id.size() <= 128
@@ -152,10 +174,43 @@ service cloud.firestore {
         && data.pages_count is number && data.pages_count >= 0 && data.pages_count <= 300
         && data.published is bool
         && (!data.published || data.pages_count > 0)
+        && (!('access_tier' in data) || data.access_tier in ['FREE', 'SUBSCRIBER'])
         && (!('storage_folder' in data) || (data.storage_folder is string && data.storage_folder.size() <= 300))
         && (!('pdf_file_name' in data) || (data.pdf_file_name is string && data.pdf_file_name.size() <= 200))
         && data.created_at is string && data.created_at.size() <= 40
         && (!('updated_at' in data) || (data.updated_at is string && data.updated_at.size() <= 40));
+    }
+
+    function isValidChapterPageRecord(data) {
+      return data.keys().hasAll(['page_number', 'image_url'])
+        && data.keys().hasOnly(['page_number', 'image_url', 'width', 'height', 'storage_path'])
+        && data.page_number is number && data.page_number >= 1 && data.page_number <= 300
+        && data.image_url is string && data.image_url.size() >= 8 && data.image_url.size() <= 1000
+        && (!('width' in data) || (data.width is number && data.width > 0 && data.width <= 12000))
+        && (!('height' in data) || (data.height is number && data.height > 0 && data.height <= 40000))
+        && (!('storage_path' in data) || (data.storage_path is string && data.storage_path.size() <= 400));
+    }
+
+    function isValidSubscriptionPlan(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'description', 'price_cents', 'currency',
+          'interval', 'active', 'features', 'created_at', 'updated_at'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'description', 'price_cents', 'currency',
+          'interval', 'active', 'features', 'created_at', 'updated_at'
+        ])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 500
+        && data.price_cents is number && data.price_cents >= 0 && data.price_cents <= 1000000
+        && data.currency == 'BRL'
+        && data.interval in ['MONTHLY', 'YEARLY']
+        && data.active is bool
+        && data.features is list && data.features.size() <= 12
+        && (data.features.size() == 0 || (data.features[0] is string && data.features[0].size() >= 1 && data.features[0].size() <= 120))
+        && data.created_at is string && data.created_at.size() <= 40
+        && data.updated_at is string && data.updated_at.size() <= 40;
     }
 
     function isValidComment(data) {
@@ -303,7 +358,7 @@ service cloud.firestore {
         && data.chapter_id is string && data.chapter_id.size() <= 128
         && (!('chapter_number' in data) || (data.chapter_number is number && data.chapter_number >= 0))
         && (!('file_name' in data) || (data.file_name is string && data.file_name.size() <= 200))
-        && (!('file_size_bytes' in data) || (data.file_size_bytes is number && data.file_size_bytes >= 0 && data.file_size_bytes <= 157286400))
+        && (!('file_size_bytes' in data) || (data.file_size_bytes is number && data.file_size_bytes >= 0 && data.file_size_bytes <= 188743680))
         && (!('total_pages' in data) || (data.total_pages is number && data.total_pages >= 0 && data.total_pages <= 300))
         && (!('processed_pages' in data) || (data.processed_pages is number && data.processed_pages >= 0 && data.processed_pages <= 300))
         && data.stage in ['VALIDATING', 'EXTRACTING', 'UPLOADING', 'COMPLETED', 'FAILED', 'CANCELLED']
@@ -494,17 +549,39 @@ service cloud.firestore {
       allow list: if resource.data.published == true || canManageCatalog();
       allow create, update: if isValidId(chapterId) && canManageCatalog() && isValidChapter(incoming());
       allow delete: if isValidId(chapterId) && isAdmin();
+
+      match /pages/{pageId} {
+        allow get: if isValidId(chapterId) && isValidId(pageId)
+          && (canManageCatalog() || (isVerifiedUser() && canReadChapterByParent(chapterId)));
+        allow list: if isValidId(chapterId)
+          && (canManageCatalog() || (isVerifiedUser() && canReadChapterByParent(chapterId)));
+        allow create, update: if isValidId(chapterId) && isValidId(pageId)
+          && canManageCatalog()
+          && isValidChapterPageRecord(incoming());
+        allow delete: if isValidId(chapterId) && isValidId(pageId) && isAdmin();
+      }
     }
 
     match /chapterPages/{chapterId} {
-      allow get: if isValidId(chapterId) && isVerifiedUser() && (resource.data.published == true || canManageCatalog());
+      allow get: if isValidId(chapterId) && isVerifiedUser() && (
+        canManageCatalog()
+        || (
+          resource.data.published == true
+          && isChapterAccessAllowed(resource.data)
+          && (
+            !exists(/databases/$(database)/documents/chapters/$(chapterId))
+            || canReadChapterByParent(chapterId)
+          )
+        )
+      );
       allow list: if false;
       allow create, update: if isValidId(chapterId) && canManageCatalog()
         && incoming().keys().hasAll(['chapter_id', 'series_id', 'published', 'pages', 'updated_at'])
-        && incoming().keys().hasOnly(['chapter_id', 'series_id', 'published', 'pages', 'updated_at'])
+        && incoming().keys().hasOnly(['chapter_id', 'series_id', 'published', 'access_tier', 'pages', 'updated_at'])
         && incoming().chapter_id == chapterId
         && incoming().series_id is string && incoming().series_id.size() <= 128
         && incoming().published is bool
+        && (!('access_tier' in incoming()) || incoming().access_tier in ['FREE', 'SUBSCRIBER'])
         && incoming().pages is list && incoming().pages.size() <= 300
         && (!incoming().published || incoming().pages.size() > 0);
       allow delete: if isValidId(chapterId) && isAdmin();
@@ -690,6 +767,34 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+    }
+
+    // Subscriptions & Entitlements (Fase 2 — strictly server-managed writes)
+    match /subscriptionPlans/{planId} {
+      allow get: if isValidId(planId) && (resource.data.active == true || isAdmin());
+      allow list: if resource.data.active == true || isAdmin();
+      allow create, update: if isValidId(planId)
+        && isRootOwner()
+        && isValidSubscriptionPlan(incoming())
+        && incoming().id == planId;
+      allow delete: if isValidId(planId) && isRootOwner();
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && (isAdmin() || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /userEntitlements/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /paymentEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
     }
   }
 }

@@ -24,6 +24,7 @@ import {
   ProcessingUploadJob,
   ReportItem,
   Series,
+  SeriesFormat,
   StaffInvite,
   StaffRoleRecord,
   SuggestionItem,
@@ -32,6 +33,8 @@ import {
 } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
 import { yomiFirestore } from '../../services/yomiFirestore';
+import { yomiStorage } from '../../services/storage';
+import { SHOWCASE_SERIES, isShowcaseId } from '../../data/showcaseCatalog';
 import { toast } from '../ui/toaster';
 import { AdminModuleId } from '../admin/AdminShared';
 import { HealthPanel, OverviewPanel } from '../admin/OverviewAndHealthPanels';
@@ -77,13 +80,27 @@ export const AdminView: React.FC = () => {
   ];
 
   const [activeTab, setActiveTab] = useState<AdminModuleId>('OVERVIEW');
+  const [catalogFormatFilter, setCatalogFormatFilter] = useState<'ALL' | SeriesFormat>('ALL');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshingClaims, setRefreshingClaims] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Real Firestore Data States (zero mocks)
+  // Real Firestore Data States (zero mocks written to Firestore)
   const [seriesList, setSeriesList] = useState<Series[]>([]);
+  const [showcaseVisible, setShowcaseVisible] = useState(() => yomiStorage.isShowcaseVisible());
+
+  useEffect(() => {
+    const sync = () => setShowcaseVisible(yomiStorage.isShowcaseVisible());
+    return yomiStorage.subscribe(sync);
+  }, []);
+
+  const displaySeriesList = React.useMemo(() => {
+    if (!showcaseVisible) return seriesList;
+    const existingIds = new Set(seriesList.map((s) => s.id));
+    const extras = SHOWCASE_SERIES.filter((s) => !existingIds.has(s.id) && isShowcaseId(s.id));
+    return [...seriesList, ...extras];
+  }, [seriesList, showcaseVisible]);
   const [uploadHistory, setUploadHistory] = useState<ProcessingUploadJob[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
@@ -348,7 +365,7 @@ export const AdminView: React.FC = () => {
                 type="button"
                 onClick={() => void handleRefreshClaims()}
                 disabled={refreshingClaims}
-                className="px-3.5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[#d82462] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+                className="px-3.5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw size={13} className={refreshingClaims ? 'animate-spin' : ''} />
                 Revalidar claims
@@ -365,7 +382,7 @@ export const AdminView: React.FC = () => {
           {currentTab === 'OVERVIEW' && (
             <OverviewPanel
               counts={counts}
-              seriesList={seriesList}
+              seriesList={displaySeriesList}
               reports={reports}
               uploads={uploadHistory}
               auditLogs={auditLogs}
@@ -373,6 +390,10 @@ export const AdminView: React.FC = () => {
               isOwnerClaim={isOwnerClaim}
               canManageUsers={canManageUsers}
               onNavigate={setActiveTab}
+              onOpenCatalogFormat={(fmt) => {
+                setCatalogFormatFilter(fmt);
+                setActiveTab('CATALOG');
+              }}
               onRefresh={() => void loadAllAdminData()}
               refreshing={refreshing}
             />
@@ -380,8 +401,10 @@ export const AdminView: React.FC = () => {
 
           {currentTab === 'CATALOG' && canManageCatalog && (
             <CatalogPanel
-              seriesList={seriesList}
+              seriesList={displaySeriesList}
               canDelete={canManageUsers}
+              initialFormatFilter={catalogFormatFilter}
+              onFormatFilterChange={setCatalogFormatFilter}
               onReload={loadAllAdminData}
             />
           )}

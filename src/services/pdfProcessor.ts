@@ -2,7 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { auth } from './firebase';
 import { yomiFirestore } from './yomiFirestore';
-import { Chapter, ChapterPage, ProcessingUploadJob, Series } from '../types';
+import { Chapter, ChapterAccessTier, ChapterPage, ProcessingUploadJob, Series } from '../types';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -41,6 +41,7 @@ export async function processAndUploadChapterPdf(params: {
   chapterNumber: number;
   chapterTitle: string;
   published: boolean;
+  accessTier?: ChapterAccessTier;
   signal?: AbortSignal;
   onProgress?: PdfUploadProgressCallback;
 }): Promise<{ chapter: Chapter; pages: ChapterPage[]; job: ProcessingUploadJob }> {
@@ -49,7 +50,7 @@ export async function processAndUploadChapterPdf(params: {
     throw new Error('Autenticação verificada obrigatória para enviar capítulos.');
   }
 
-  const { file, series, chapterNumber, chapterTitle, published, signal, onProgress } = params;
+  const { file, series, chapterNumber, chapterTitle, published, accessTier = 'FREE', signal, onProgress } = params;
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   if (!isPdf) {
     throw new Error('Arquivo inválido. Selecione um documento PDF válido.');
@@ -148,13 +149,14 @@ export async function processAndUploadChapterPdf(params: {
       title: chapterTitle.trim() || `Capítulo ${chapterNumber}`,
       pages_count: pages.length,
       published,
+      access_tier: accessTier,
       pdf_file_name: file.name,
       storage_folder: `series/${series.id}/chapters/${chapterId}/pages`,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
-    await yomiFirestore.saveChapterPages(chapterId, series.id, published, pages);
+    await yomiFirestore.saveChapterPages(chapterId, series.id, published, pages, accessTier);
     await yomiFirestore.upsertChapter(chapter);
 
     const existingChapters = await yomiFirestore.listChaptersBySeries(series.id, true);

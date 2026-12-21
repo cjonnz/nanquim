@@ -16,11 +16,14 @@ import {
   Circle,
   BookmarkCheck,
   Search,
+  Lock,
 } from 'lucide-react';
-import { Chapter, CommentItem, ReadingProgress, Series } from '../../types';
+import { Chapter, CommentItem, ReadingProgress, Series, UserEntitlement } from '../../types';
 import { getFormatMeta, resolveSeriesFormat } from '../../utils/seriesFormat';
 import { yomiStorage } from '../../services/storage';
 import { yomiFirestore } from '../../services/yomiFirestore';
+import { canReadChapterClient, getUserEntitlement } from '../../services/entitlements';
+import { getShowcaseChapterPages, isShowcaseId } from '../../data/showcaseCatalog';
 import { useAuth } from '../../hooks/useAuth';
 import { EditorialCover } from '../ui/EditorialCover';
 import { EmptyCatalogArt } from '../ui/EmptyCatalogArt';
@@ -50,6 +53,8 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [submittingComment, setSubmittingComment] = useState(false);
   const [downloadingChapterId, setDownloadingChapterId] = useState<string | null>(null);
+  const [downloadProgressLabel, setDownloadProgressLabel] = useState<string | null>(null);
+  const [entitlement, setEntitlement] = useState<UserEntitlement | null>(null);
   const [isFavorite, setIsFavorite] = useState(() => yomiStorage.getFavorites().includes(seriesId));
   const [libraryStatus, setLibraryStatus] = useState<string>(
     () => yomiStorage.getLibraryStatusMap()[seriesId] || '',
@@ -83,6 +88,24 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
     void loadComments();
     return () => unsub();
   }, [seriesId, canReadDrafts, loadComments]);
+
+  useEffect(() => {
+    let active = true;
+    if (isVisitor || !user?.uid) {
+      setEntitlement(null);
+      return;
+    }
+    void getUserEntitlement(user.uid)
+      .then((res) => {
+        if (active) setEntitlement(res);
+      })
+      .catch(() => {
+        if (active) setEntitlement(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isVisitor, user?.uid]);
 
   const progressMap = useMemo(() => {
     void progressTick;
@@ -218,6 +241,10 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
   const handleRate = async (score: number) => {
     if (!requireReaderAuth('Entre com sua conta Google para avaliar esta obra.')) return;
     setUserRating(score);
+    if (isShowcaseId(series.id)) {
+      toast.success(`Avaliação de ${score} estrela(s) salva localmente (obra de demonstração).`);
+      return;
+    }
     try {
       await yomiFirestore.rateSeries(series.id, score);
       toast.success(`Avaliação de ${score} estrela(s) salva!`);
@@ -240,21 +267,50 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
     toast.success(status ? 'Biblioteca atualizada!' : 'Removida da biblioteca.');
   };
 
+  const handleOpenChapter = (chap: Chapter, page = 1) => {
+    if (!canReadChapterClient(chap, entitlement, canReadDrafts)) {
+      if (isVisitor || !user) {
+        onOpenAuthModal('Entre com sua conta Google para verificar seu acesso a este capítulo.');
+        return;
+      }
+      toast.info(
+        'Capítulo exclusivo para assinantes. A ativação de planos e pagamentos será liberada na próxima etapa.',
+      );
+      return;
+    }
+    onOpenReader(series.id, chap.id, page);
+  };
+
   const handleDownloadOffline = async (chap: Chapter) => {
     if (!requireReaderAuth('Entre com sua conta Google para baixar capítulos offline.')) return;
+    if (!canReadChapterClient(chap, entitlement, canReadDrafts)) {
+      toast.info(
+        'Apenas capítulos gratuitos ou liberados na sua assinatura podem ser salvos offline.',
+      );
+      return;
+    }
     setDownloadingChapterId(chap.id);
+    setDownloadProgressLabel('0%');
     try {
-      const pages = await yomiFirestore.getChapterPages(chap.id);
+      const pages = isShowcaseId(chap.id)
+        ? getShowcaseChapterPages(chap.id)
+        : await yomiFirestore.getChapterPages(chap.id);
       if (pages.length === 0) {
         toast.warning('Este capítulo ainda não possui páginas renderizadas.');
         return;
       }
-      await yomiStorage.downloadChapterOffline(series, chap, pages);
-      toast.success(`Capítulo ${chap.number} salvo offline!`);
+      const saved = await yomiStorage.downloadChapterOffline(series, chap, pages, (done, total) => {
+        setDownloadProgressLabel(`${Math.round((done / total) * 100)}%`);
+      });
+      const mb = saved.size_bytes / (1024 * 1024);
+      toast.success(
+        `Capítulo ${chap.number} salvo offline (${mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(saved.size_bytes / 1024)} KB`}).`,
+      );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao baixar capítulo offline.');
     } finally {
       setDownloadingChapterId(null);
+      setDownloadProgressLabel(null);
     }
   };
 
@@ -392,7 +448,7 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
             {primaryCta && (
               <button
                 type="button"
-                onClick={() => onOpenReader(series.id, primaryCta.chapter.id, primaryCta.page)}
+                onClick={() => handleOpenChapter(primaryCta.chapter, primaryCta.page)}
                 className="btn-yomi-primary px-6 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-[0.09em] inline-flex items-center gap-2 cursor-pointer"
               >
                 <BookOpen size={15} />
@@ -575,6 +631,9 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
               const inProgress = Boolean(prog && !isRead && (prog.page > 1 || prog.percentage > 0));
               const startPage = inProgress ? Math.max(1, prog?.page || 1) : 1;
 
+              const isSubscriberOnly = chap.access_tier === 'SUBSCRIBER';
+              const isLocked = !canReadChapterClient(chap, entitlement, canReadDrafts);
+
               return (
                 <div
                   key={chap.id}
@@ -601,15 +660,21 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onOpenReader(series.id, chap.id, startPage)}
+                    onClick={() => handleOpenChapter(chap, startPage)}
                     className="flex-1 text-left min-w-0 flex items-center gap-3.5 cursor-pointer group"
                   >
                     <span className="font-mono text-sm font-medium text-[var(--color-gold)]/90 w-9 shrink-0 tabular-nums">
                       {String(chap.number).padStart(2, '0')}
                     </span>
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="font-display text-lg font-semibold truncate text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors">
-                        {chap.title || `Capítulo ${chap.number}`}
+                      <div className="font-display text-lg font-semibold truncate text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors flex items-center gap-2">
+                        <span className="truncate">{chap.title || `Capítulo ${chap.number}`}</span>
+                        {isSubscriberOnly && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--color-gold-soft)] border border-[var(--color-gold)]/35 font-mono text-[9.5px] font-semibold tracking-wider text-[var(--color-gold)] shrink-0">
+                            <Lock size={9} />
+                            ASSINANTES
+                          </span>
+                        )}
                       </div>
                       <div className="font-mono text-[11px] text-[var(--color-text-muted)] flex flex-wrap items-center gap-2">
                         <span>{chap.pages_count} páginas</span>
@@ -629,18 +694,28 @@ export const SeriesDetailView: React.FC<SeriesDetailViewProps> = ({
                     disabled={downloadingChapterId === chap.id}
                     onClick={() => void handleDownloadOffline(chap)}
                     className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
-                      isOffline
-                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
-                        : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/55 text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                      isLocked
+                        ? 'border-[var(--color-gold)]/35 bg-[var(--color-gold-soft)] text-[var(--color-gold)]'
+                        : isOffline
+                          ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                          : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/55 text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
                     }`}
                   >
-                    {isOffline ? <Check size={13} /> : <Download size={13} />}
+                    {isLocked ? (
+                      <Lock size={13} />
+                    ) : isOffline ? (
+                      <Check size={13} />
+                    ) : (
+                      <Download size={13} />
+                    )}
                     <span className="hidden sm:inline">
-                      {downloadingChapterId === chap.id
-                        ? 'Baixando...'
-                        : isOffline
-                          ? 'Offline'
-                          : 'Baixar'}
+                      {isLocked
+                        ? 'Bloqueado'
+                        : downloadingChapterId === chap.id
+                          ? downloadProgressLabel || 'Baixando...'
+                          : isOffline
+                            ? 'Offline'
+                            : 'Baixar'}
                     </span>
                   </button>
                 </div>

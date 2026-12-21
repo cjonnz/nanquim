@@ -243,7 +243,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, notice })
                   )}
                   <label
                     title="Adicionar foto de perfil (opcional)"
-                    className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[var(--color-primary)] hover:bg-[#d82462] text-white flex items-center justify-center cursor-pointer shadow"
+                    className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center cursor-pointer shadow"
                   >
                     {uploadingAvatar ? <Loader2 size={11} className="animate-spin" /> : <Camera size={11} />}
                     <input

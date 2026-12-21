@@ -3,12 +3,14 @@ import {
   BookOpen,
   Check,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FileArchive,
   FileText,
   Images,
   Loader2,
+  Lock,
   Plus,
   RotateCcw,
   Search,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   Chapter,
+  ChapterAccessTier,
   ProcessingUploadJob,
   Series,
   SeriesFormat,
@@ -25,6 +28,7 @@ import {
 import { SERIES_FORMATS, getFormatMeta, resolveSeriesFormat } from '../../utils/seriesFormat';
 import { yomiFirestore } from '../../services/yomiFirestore';
 import { yomiStorage } from '../../services/storage';
+import { SHOWCASE_SERIES, isShowcaseId } from '../../data/showcaseCatalog';
 import { processAndUploadChapterPdf } from '../../services/pdfProcessor';
 import { processAndUploadChapterBatch } from '../../services/chapterUploadPipeline';
 import { DeleteButton } from '../ui/DeleteButton';
@@ -36,8 +40,16 @@ const PAGE_SIZE = 10;
 export const CatalogPanel: React.FC<{
   seriesList: Series[];
   canDelete: boolean;
+  initialFormatFilter?: 'ALL' | SeriesFormat;
+  onFormatFilterChange?: (fmt: 'ALL' | SeriesFormat) => void;
   onReload: () => Promise<void>;
-}> = ({ seriesList, canDelete, onReload }) => {
+}> = ({
+  seriesList,
+  canDelete,
+  initialFormatFilter = 'ALL',
+  onFormatFilterChange,
+  onReload,
+}) => {
   const [editingSeriesId, setEditingSeriesId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -50,13 +62,38 @@ export const CatalogPanel: React.FC<{
   const [published, setPublished] = useState(true);
   const [savingSeries, setSavingSeries] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [showcaseVisible, setShowcaseVisible] = useState(() => yomiStorage.isShowcaseVisible());
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [formatFilter, setFormatFilter] = useState<'ALL' | SeriesFormat>('ALL');
+  const [formatFilter, setFormatFilter] = useState<'ALL' | SeriesFormat>(initialFormatFilter);
   const [statusFilter, setStatusFilter] = useState<'ALL' | SeriesStatus>('ALL');
   const [pubFilter, setPubFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>('ALL');
   const [sortBy, setSortBy] = useState<'UPDATED' | 'TITLE' | 'CHAPTERS'>('UPDATED');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setFormatFilter(initialFormatFilter);
+    setPage(1);
+  }, [initialFormatFilter]);
+
+  const selectFormatFilter = (next: 'ALL' | SeriesFormat) => {
+    setFormatFilter(next);
+    setPage(1);
+    onFormatFilterChange?.(next);
+  };
+
+  const formatCounts = useMemo(() => {
+    const counts: Record<'ALL' | SeriesFormat, number> = {
+      ALL: seriesList.length,
+      MANGA: 0,
+      HQ: 0,
+      MANHWA: 0,
+    };
+    seriesList.forEach((s) => {
+      counts[resolveSeriesFormat(s)] += 1;
+    });
+    return counts;
+  }, [seriesList]);
 
   const [selectedSeriesChapters, setSelectedSeriesChapters] = useState<{
     seriesId: string;
@@ -193,6 +230,41 @@ export const CatalogPanel: React.FC<{
         title="Catálogo"
         subtitle="Gerencie obras, capítulos, capas, status editorial e visibilidade pública."
       />
+
+      {/* Local Showcase Toggle Bar (zero Firestore writes) */}
+      <div className="p-4 rounded-xl border border-[var(--color-gold)]/30 bg-[var(--color-surface-elevated)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-[var(--color-text)]">
+              Catálogo de demonstração ({SHOWCASE_SERIES.length} obras locais)
+            </span>
+            <StatusLabel
+              label={showcaseVisible ? 'Visível' : 'Oculto'}
+              variant={showcaseVisible ? 'ok' : 'warn'}
+            />
+          </div>
+          <p className="text-[var(--color-text-muted)] leading-relaxed">
+            Exibe 2 mangás, 2 HQs e 2 manhwas (21 capítulos) direto no navegador para testar leitura, filtros e modo offline sem gravar nada no Firestore.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            const next = !showcaseVisible;
+            yomiStorage.setShowcaseVisible(next);
+            setShowcaseVisible(next);
+            toast.info(
+              next
+                ? 'Obras de demonstração ativadas na vitrine local.'
+                : 'Obras de demonstração ocultadas da vitrine local.',
+            );
+          }}
+          className="px-3.5 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] hover:border-[var(--color-primary)] text-xs font-semibold text-[var(--color-text)] inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+        >
+          {showcaseVisible ? <EyeOff size={13} /> : <Eye size={13} />}
+          <span>{showcaseVisible ? 'Ocultar exemplos' : 'Mostrar exemplos'}</span>
+        </button>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <form
@@ -335,13 +407,48 @@ export const CatalogPanel: React.FC<{
           <button
             type="submit"
             disabled={savingSeries || uploadingCover}
-            className="w-full py-2.5 rounded-lg bg-[var(--color-primary)] hover:bg-[#d82462] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+            className="w-full py-2.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
           >
             {savingSeries ? 'Salvando...' : editingSeriesId ? 'Atualizar obra' : 'Salvar obra'}
           </button>
         </form>
 
         <div className="xl:col-span-8 space-y-4">
+          {/* Format quick filter tabs with live counts */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {([
+              { id: 'ALL' as const, label: 'Todos', dot: 'var(--color-text-muted)' },
+              ...SERIES_FORMATS.map((f) => ({
+                id: f.id,
+                label: f.plural,
+                dot: getFormatMeta(f.id).dotColor,
+              })),
+            ]).map((tab) => {
+              const active = formatFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => selectFormatFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                    active
+                      ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/16 text-[var(--color-text)] font-semibold'
+                      : 'border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]'
+                  }`}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: tab.dot }}
+                  />
+                  <span>{tab.label}</span>
+                  <span className="font-mono text-[10.5px] opacity-80 tabular-nums">
+                    {formatCounts[tab.id]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[190px]">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]" />
@@ -356,20 +463,6 @@ export const CatalogPanel: React.FC<{
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-xs text-[var(--color-text)]"
               />
             </div>
-            <select
-              aria-label="Filtrar por tipo de obra"
-              value={formatFilter}
-              onChange={(e) => {
-                setFormatFilter(e.target.value as 'ALL' | SeriesFormat);
-                setPage(1);
-              }}
-              className="text-xs px-3 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-[var(--color-text)]"
-            >
-              <option value="ALL">Todos os tipos</option>
-              <option value="MANGA">Mangás</option>
-              <option value="HQ">HQs</option>
-              <option value="MANHWA">Manhwas</option>
-            </select>
             <select
               value={statusFilter}
               onChange={(e) => {
@@ -443,8 +536,14 @@ export const CatalogPanel: React.FC<{
                             {getFormatMeta(resolveSeriesFormat(s)).shortLabel}
                           </span>
                           <StatusLabel
-                            label={s.published ? 'Publicada' : 'Rascunho'}
-                            variant={s.published ? 'ok' : 'warn'}
+                            label={
+                              isShowcaseId(s.id)
+                                ? 'Exemplo local'
+                                : s.published
+                                  ? 'Publicada'
+                                  : 'Rascunho'
+                            }
+                            variant={isShowcaseId(s.id) ? 'accent' : s.published ? 'ok' : 'warn'}
                           />
                         </div>
                         <p className="text-xs text-[var(--color-text-muted)]">
@@ -457,61 +556,77 @@ export const CatalogPanel: React.FC<{
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       <button
                         type="button"
+                        onClick={() => {
+                          window.location.hash = `#/series/${encodeURIComponent(s.id)}`;
+                        }}
+                        className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-gold)] hover:border-[var(--color-gold)]/55 cursor-pointer"
+                        title="Pré-visualizar na vitrine pública"
+                      >
+                        <ExternalLink size={14} />
+                      </button>
+                      <button
+                        type="button"
                         onClick={async () => {
                           if (selectedSeriesChapters?.seriesId === s.id) {
                             setSelectedSeriesChapters(null);
                             return;
                           }
-                          const chaps = await yomiFirestore.listChaptersBySeries(s.id, true);
+                          const chaps = isShowcaseId(s.id)
+                            ? yomiStorage.getChaptersBySeries(s.id)
+                            : await yomiFirestore.listChaptersBySeries(s.id, true);
                           setSelectedSeriesChapters({ seriesId: s.id, chapters: chaps });
                         }}
                         className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border-strong)] text-xs text-[var(--color-text)] hover:border-[var(--color-manhwa)] cursor-pointer"
                       >
                         Capítulos
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleTogglePublish(s)}
-                        className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
-                        title={s.published ? 'Mover para rascunho' : 'Publicar'}
-                      >
-                        {s.published ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingSeriesId(s.id);
-                          setTitle(s.title);
-                          setFormat(resolveSeriesFormat(s));
-                          setAuthor(s.author);
-                          setSynopsis(s.synopsis);
-                          setGenresInput(s.genres.join(', '));
-                          setStatus(s.status);
-                          setLanguage(s.language);
-                          setCoverUrl(s.cover_url);
-                          setPublished(s.published);
-                        }}
-                        className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
-                        title="Editar"
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      {canDelete && (
-                        <DeleteButton
-                          label="Excluir"
-                          onConfirm={async () => {
-                            try {
-                              await yomiFirestore.deleteSeries(s.id);
-                              yomiStorage.removeSeriesLocal(s.id);
-                              await onReload();
-                              toast.success('Obra removida.');
-                            } catch (err: unknown) {
-                              toast.error(
-                                err instanceof Error ? err.message : 'Não foi possível excluir a obra.',
-                              );
-                            }
-                          }}
-                        />
+                      {!isShowcaseId(s.id) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleTogglePublish(s)}
+                            className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                            title={s.published ? 'Mover para rascunho' : 'Publicar'}
+                          >
+                            {s.published ? <EyeOff size={14} /> : <Eye size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSeriesId(s.id);
+                              setTitle(s.title);
+                              setFormat(resolveSeriesFormat(s));
+                              setAuthor(s.author);
+                              setSynopsis(s.synopsis);
+                              setGenresInput(s.genres.join(', '));
+                              setStatus(s.status);
+                              setLanguage(s.language);
+                              setCoverUrl(s.cover_url);
+                              setPublished(s.published);
+                            }}
+                            className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                            title="Editar"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                          {canDelete && (
+                            <DeleteButton
+                              label="Excluir"
+                              onConfirm={async () => {
+                                try {
+                                  await yomiFirestore.deleteSeries(s.id);
+                                  yomiStorage.removeSeriesLocal(s.id);
+                                  await onReload();
+                                  toast.success('Obra removida.');
+                                } catch (err: unknown) {
+                                  toast.error(
+                                    err instanceof Error ? err.message : 'Não foi possível excluir a obra.',
+                                  );
+                                }
+                              }}
+                            />
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -534,45 +649,59 @@ export const CatalogPanel: React.FC<{
                                 {c.pages_count} pág.
                               </span>
                               <StatusLabel
-                                label={c.published ? 'Publicado' : 'Rascunho'}
-                                variant={c.published ? 'ok' : 'warn'}
+                                label={isShowcaseId(s.id) ? 'Exemplo' : c.published ? 'Publicado' : 'Rascunho'}
+                                variant={isShowcaseId(s.id) ? 'accent' : c.published ? 'ok' : 'warn'}
                               />
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  if (!c.published && c.pages_count <= 0) {
-                                    toast.error('Não é possível publicar capítulo sem páginas.');
-                                    return;
-                                  }
-                                  await yomiFirestore.upsertChapter({
-                                    ...c,
-                                    published: !c.published,
-                                  });
-                                  const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
-                                  setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
-                                }}
-                                className="px-2 py-1 rounded border border-[var(--color-border-strong)] text-[11px] text-[var(--color-text)] cursor-pointer"
-                              >
-                                {c.published ? 'Ocultar' : 'Publicar'}
-                              </button>
-                              {canDelete && (
-                                <DeleteButton
-                                  label="Excluir"
-                                  onConfirm={async () => {
-                                    await yomiFirestore.deleteChapter(c.id);
-                                    await yomiFirestore.appendAuditLog({
-                                      action: 'CHAPTER_DELETE',
-                                      targetType: 'CHAPTER',
-                                      targetId: c.id,
-                                      result: 'SUCCESS',
-                                      details: `Capítulo ${c.number} de ${s.title} removido do Firestore`,
-                                    });
-                                    const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
-                                    setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
+                              {isShowcaseId(s.id) ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    window.location.hash = `#/reader/${encodeURIComponent(s.id)}/${encodeURIComponent(c.id)}`;
                                   }}
-                                />
+                                  className="px-2.5 py-1 rounded border border-[var(--color-border-strong)] hover:border-[var(--color-gold)]/55 text-[11px] text-[var(--color-text)] cursor-pointer"
+                                >
+                                  Abrir no leitor
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      if (!c.published && c.pages_count <= 0) {
+                                        toast.error('Não é possível publicar capítulo sem páginas.');
+                                        return;
+                                      }
+                                      await yomiFirestore.upsertChapter({
+                                        ...c,
+                                        published: !c.published,
+                                      });
+                                      const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
+                                      setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
+                                    }}
+                                    className="px-2 py-1 rounded border border-[var(--color-border-strong)] text-[11px] text-[var(--color-text)] cursor-pointer"
+                                  >
+                                    {c.published ? 'Ocultar' : 'Publicar'}
+                                  </button>
+                                  {canDelete && (
+                                    <DeleteButton
+                                      label="Excluir"
+                                      onConfirm={async () => {
+                                        await yomiFirestore.deleteChapter(c.id);
+                                        await yomiFirestore.appendAuditLog({
+                                          action: 'CHAPTER_DELETE',
+                                          targetType: 'CHAPTER',
+                                          targetId: c.id,
+                                          result: 'SUCCESS',
+                                          details: `Capítulo ${c.number} de ${s.title} removido do Firestore`,
+                                        });
+                                        const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
+                                        setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
+                                      }}
+                                    />
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -626,6 +755,7 @@ export const UploadsPanel: React.FC<{
   const [uploadChapterNum, setUploadChapterNum] = useState('1');
   const [uploadChapterTitle, setUploadChapterTitle] = useState('');
   const [uploadPublished, setUploadPublished] = useState(false);
+  const [uploadAccessTier, setUploadAccessTier] = useState<ChapterAccessTier>('FREE');
   const [selectedPdfFile, setSelectedPdfFile] = useState<File | null>(null);
   const [selectedZipFile, setSelectedZipFile] = useState<File | null>(null);
   const [selectedImageFiles, setSelectedImageFiles] = useState<File[]>([]);
@@ -640,6 +770,7 @@ export const UploadsPanel: React.FC<{
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [editChapNumber, setEditChapNumber] = useState('');
   const [editChapTitle, setEditChapTitle] = useState('');
+  const [editChapAccessTier, setEditChapAccessTier] = useState<ChapterAccessTier>('FREE');
   const [savingChapId, setSavingChapId] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -716,6 +847,7 @@ export const UploadsPanel: React.FC<{
               chapterNumber: num,
               chapterTitle: uploadChapterTitle,
               published: uploadPublished,
+              accessTier: uploadAccessTier,
               signal: controller.signal,
               onProgress: (job) => setActiveJob(job),
             })
@@ -727,6 +859,7 @@ export const UploadsPanel: React.FC<{
               chapterNumber: num,
               chapterTitle: uploadChapterTitle,
               published: uploadPublished,
+              accessTier: uploadAccessTier,
               signal: controller.signal,
               onProgress: (job) => setActiveJob(job),
             });
@@ -764,6 +897,7 @@ export const UploadsPanel: React.FC<{
           chap.series_id,
           updated.published,
           existingPages,
+          updated.access_tier === 'SUBSCRIBER' ? 'SUBSCRIBER' : 'FREE',
         );
       }
       toast.success(updated.published ? `Cap. ${chap.number} publicado!` : `Cap. ${chap.number} movido para rascunho.`);
@@ -787,7 +921,20 @@ export const UploadsPanel: React.FC<{
         ...chap,
         number: num,
         title: editChapTitle.trim() || `Capítulo ${num}`,
+        access_tier: editChapAccessTier,
       });
+      if ((chap.access_tier || 'FREE') !== editChapAccessTier) {
+        const existingPages = await yomiFirestore.getChapterPages(chap.id);
+        if (existingPages.length > 0) {
+          await yomiFirestore.saveChapterPages(
+            chap.id,
+            chap.series_id,
+            updated.published,
+            existingPages,
+            editChapAccessTier,
+          );
+        }
+      }
       yomiStorage.upsertChapterLocal(updated);
       setEditingChapterId(null);
       toast.success(`Capítulo ${updated.number} atualizado!`);
@@ -972,15 +1119,28 @@ export const UploadsPanel: React.FC<{
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-xs text-[var(--color-text)] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={uploadPublished}
-              onChange={(e) => setUploadPublished(e.target.checked)}
-              className="accent-[var(--color-primary)]"
-            />
-            <span>Publicar automaticamente apenas se 100% das páginas forem enviadas</span>
-          </label>
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-[var(--color-text-muted)]">Acesso do capítulo</span>
+              <select
+                value={uploadAccessTier}
+                onChange={(e) => setUploadAccessTier(e.target.value as ChapterAccessTier)}
+                className="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+              >
+                <option value="FREE">Gratuito</option>
+                <option value="SUBSCRIBER">Assinantes (bloqueado nas regras)</option>
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[var(--color-text)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={uploadPublished}
+                onChange={(e) => setUploadPublished(e.target.checked)}
+                className="accent-[var(--color-primary)]"
+              />
+              <span>Publicar automaticamente apenas se 100% das páginas forem enviadas</span>
+            </label>
+          </div>
 
           <div className="flex gap-2">
             <button
@@ -1115,8 +1275,17 @@ export const UploadsPanel: React.FC<{
                             value={editChapTitle}
                             onChange={(e) => setEditChapTitle(e.target.value)}
                             placeholder="Título do capítulo"
-                            className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border border-white/15 bg-[var(--color-background)] text-[var(--color-text)] text-xs"
+                            className="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)] text-xs"
                           />
+                          <select
+                            value={editChapAccessTier}
+                            onChange={(e) => setEditChapAccessTier(e.target.value as ChapterAccessTier)}
+                            aria-label="Nível de acesso"
+                            className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)] text-xs"
+                          >
+                            <option value="FREE">Gratuito</option>
+                            <option value="SUBSCRIBER">Assinantes</option>
+                          </select>
                           <button
                             type="button"
                             disabled={busy}
@@ -1141,8 +1310,13 @@ export const UploadsPanel: React.FC<{
                               #{String(chap.number).padStart(2, '0')}
                             </span>
                             <div className="min-w-0">
-                              <div className="font-semibold text-[var(--color-text)] truncate">
-                                {chap.title || `Capítulo ${chap.number}`}
+                              <div className="font-semibold text-[var(--color-text)] truncate flex items-center gap-1.5">
+                                <span className="truncate">{chap.title || `Capítulo ${chap.number}`}</span>
+                                {chap.access_tier === 'SUBSCRIBER' && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--color-gold-soft)] border border-[var(--color-gold)]/35 font-mono text-[9.5px] font-semibold text-[var(--color-gold)] shrink-0">
+                                    <Lock size={9} /> ASSINANTES
+                                  </span>
+                                )}
                               </div>
                               <div className="font-mono text-[10.5px] text-[var(--color-text-muted)] flex items-center gap-2">
                                 <span>{chap.pages_count} páginas</span>
@@ -1174,6 +1348,7 @@ export const UploadsPanel: React.FC<{
                                 setEditingChapterId(chap.id);
                                 setEditChapNumber(String(chap.number));
                                 setEditChapTitle(chap.title || '');
+                                setEditChapAccessTier(chap.access_tier === 'SUBSCRIBER' ? 'SUBSCRIBER' : 'FREE');
                               }}
                               className="p-1.5 rounded-lg border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-primary)]/50 cursor-pointer transition-colors"
                               title="Editar capítulo"

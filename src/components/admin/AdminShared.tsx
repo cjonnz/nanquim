@@ -225,7 +225,7 @@ export const ConfirmModal: React.FC<{
             className={`px-4 py-2 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-60 ${
               destructive
                 ? 'bg-rose-600 hover:bg-rose-500'
-                : 'bg-[var(--color-primary)] hover:bg-[#d82462]'
+                : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]'
             }`}
           >
             {busy ? 'Executando...' : confirmLabel}

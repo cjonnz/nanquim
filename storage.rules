@@ -23,9 +23,24 @@ service firebase.storage {
       );
     }
 
+    function hasActiveEntitlement() {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/userEntitlements/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/userEntitlements/$(request.auth.uid)).data.has_active_subscription == true
+        && firestore.get(/databases/(default)/documents/userEntitlements/$(request.auth.uid)).data.status in ['ACTIVE', 'TRIALING']
+        && firestore.get(/databases/(default)/documents/userEntitlements/$(request.auth.uid)).data.valid_until_ms is number
+        && firestore.get(/databases/(default)/documents/userEntitlements/$(request.auth.uid)).data.valid_until_ms > request.time.toMillis();
+    }
+
     function isChapterPublished(chapterId) {
       return firestore.exists(/databases/(default)/documents/chapters/$(chapterId))
         && firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data.published == true;
+    }
+
+    function isChapterAccessAllowed(chapterId) {
+      return !('access_tier' in firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data)
+        || firestore.get(/databases/(default)/documents/chapters/$(chapterId)).data.access_tier == 'FREE'
+        || hasActiveEntitlement();
     }
 
     match /users/{userId}/avatar/{fileName} {
@@ -58,8 +73,12 @@ service firebase.storage {
     }
 
     match /series/{seriesId}/chapters/{chapterId}/pages/{fileName} {
-      // Only allow reading pages for published chapters, or by catalog staff.
-      allow read: if isSignedIn() && (isChapterPublished(chapterId) || hasStaffRole(['OWNER', 'ADMIN', 'EDITOR']));
+      // Published FREE chapters are readable by verified users; SUBSCRIBER chapters require active server entitlement.
+      // Catalog staff (OWNER/ADMIN/EDITOR) can always read for review.
+      allow read: if isSignedIn() && (
+        hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
+        || (isChapterPublished(chapterId) && isChapterAccessAllowed(chapterId))
+      );
       allow write: if hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
         && request.resource != null
         && request.resource.size <= 10 * 1024 * 1024

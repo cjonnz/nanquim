@@ -17,8 +17,10 @@ import {
   ProcessingUploadJob,
   ReportItem,
   Series,
+  SeriesFormat,
   SystemHealthSnapshot,
 } from '../../types';
+import { getFormatMeta, resolveSeriesFormat, SERIES_FORMATS } from '../../utils/seriesFormat';
 import {
   AdminKpi,
   AdminModuleId,
@@ -43,6 +45,7 @@ export const OverviewPanel: React.FC<{
   isOwnerClaim: boolean;
   canManageUsers: boolean;
   onNavigate: (tab: AdminModuleId) => void;
+  onOpenCatalogFormat?: (format: 'ALL' | SeriesFormat) => void;
   onRefresh: () => void;
   refreshing: boolean;
 }> = ({
@@ -55,6 +58,7 @@ export const OverviewPanel: React.FC<{
   isOwnerClaim,
   canManageUsers,
   onNavigate,
+  onOpenCatalogFormat,
   onRefresh,
   refreshing,
 }) => {
@@ -149,6 +153,47 @@ export const OverviewPanel: React.FC<{
           tone={openReports + failedUploads > 0 ? 'warn' : 'default'}
           icon={<ShieldAlert size={16} />}
         />
+      </div>
+
+      {/* Format distribution strip — click any segment to filter Catalog */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {SERIES_FORMATS.map((fmt) => {
+          const items = seriesList.filter((s) => resolveSeriesFormat(s) === fmt.id);
+          const chaptersSum = items.reduce((acc, s) => acc + (s.chapters_count || 0), 0);
+          const meta = getFormatMeta(fmt.id);
+          return (
+            <button
+              key={fmt.id}
+              type="button"
+              onClick={() => {
+                if (onOpenCatalogFormat) onOpenCatalogFormat(fmt.id);
+                else onNavigate('CATALOG');
+              }}
+              className="text-left p-4 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-primary)]/55 transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: meta.dotColor }}
+                  />
+                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-text-muted)]">
+                    {fmt.plural}
+                  </span>
+                </div>
+                <p className="font-display text-2xl font-semibold text-[var(--color-text)] tabular-nums">
+                  {items.length}
+                </p>
+                <p className="font-mono text-[11px] text-[var(--color-text-muted)] tabular-nums">
+                  {chaptersSum} capítulo{chaptersSum === 1 ? '' : 's'}
+                </p>
+              </div>
+              <span className="text-[11px] font-medium text-[var(--color-text-muted)] group-hover:text-[var(--color-primary)] transition-colors shrink-0">
+                Filtrar →
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -272,7 +317,7 @@ export const HealthPanel: React.FC<{
             type="button"
             onClick={onRunChecks}
             disabled={loading}
-            className="px-3.5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[#d82462] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+            className="px-3.5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             Executar diagnóstico

@@ -1,6 +1,13 @@
 import { auth } from './firebase';
 import { yomiFirestore } from './yomiFirestore';
 import {
+  SHOWCASE_CHAPTERS,
+  SHOWCASE_SERIES,
+  isShowcaseHidden,
+  isShowcaseId,
+  setShowcaseHidden as writeShowcaseHidden,
+} from '../data/showcaseCatalog';
+import {
   Bookmark,
   Chapter,
   ChapterPage,
@@ -35,6 +42,7 @@ const KEYS = {
 
 const IDB_NAME = 'yomi_offline_db';
 const IDB_STORE = 'chapters';
+const OFFLINE_CACHE_NAME = 'nanquim-offline-pages-v1';
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
@@ -110,7 +118,19 @@ class YomiStorageService {
     }
   }
 
+  isShowcaseVisible(): boolean {
+    return !isShowcaseHidden();
+  }
+
+  setShowcaseVisible(visible: boolean): void {
+    writeShowcaseHidden(!visible);
+    this.notify();
+  }
+
   async syncSeriesChapters(seriesId: string, includeDrafts = false): Promise<Chapter[]> {
+    if (isShowcaseId(seriesId)) {
+      return this.getChaptersBySeries(seriesId);
+    }
     try {
       const remote = await yomiFirestore.listChaptersBySeries(seriesId, includeDrafts);
       const existing = safeReadJson<Chapter[]>(KEYS.CHAPTERS, []);
@@ -141,16 +161,26 @@ class YomiStorageService {
     }
   }
 
-  getSeries(): Series[] {
+  getRemoteSeriesCache(): Series[] {
     return safeReadJson<Series[]>(KEYS.SERIES, []);
   }
 
+  getSeries(): Series[] {
+    const remote = this.getRemoteSeriesCache();
+    if (isShowcaseHidden()) return remote;
+    const existingIds = new Set(remote.map((s) => s.id));
+    const extras = SHOWCASE_SERIES.filter((s) => !existingIds.has(s.id));
+    return [...remote, ...extras];
+  }
+
   getSeriesById(seriesId: string): Series | undefined {
-    return this.getSeries().find((s) => s.id === seriesId);
+    const found = this.getRemoteSeriesCache().find((s) => s.id === seriesId);
+    if (found) return found;
+    return SHOWCASE_SERIES.find((s) => s.id === seriesId);
   }
 
   upsertSeriesLocal(series: Series): void {
-    const all = this.getSeries();
+    const all = this.getRemoteSeriesCache();
     const idx = all.findIndex((s) => s.id === series.id);
     if (idx >= 0) all[idx] = series;
     else all.unshift(series);
@@ -159,18 +189,26 @@ class YomiStorageService {
   }
 
   removeSeriesLocal(seriesId: string): void {
-    const all = this.getSeries().filter((s) => s.id !== seriesId);
+    const all = this.getRemoteSeriesCache().filter((s) => s.id !== seriesId);
     safeWriteJson(KEYS.SERIES, all);
     this.notify();
   }
 
   getChaptersBySeries(seriesId: string): Chapter[] {
+    if (isShowcaseId(seriesId)) {
+      return SHOWCASE_CHAPTERS.filter((c) => c.series_id === seriesId).sort(
+        (a, b) => a.number - b.number,
+      );
+    }
     return safeReadJson<Chapter[]>(KEYS.CHAPTERS, [])
       .filter((c) => c.series_id === seriesId)
       .sort((a, b) => a.number - b.number);
   }
 
   getChapterById(chapterId: string): Chapter | undefined {
+    if (isShowcaseId(chapterId)) {
+      return SHOWCASE_CHAPTERS.find((c) => c.id === chapterId);
+    }
     return safeReadJson<Chapter[]>(KEYS.CHAPTERS, []).find((c) => c.id === chapterId);
   }
 
@@ -668,7 +706,51 @@ class YomiStorageService {
     series: Series,
     chapter: Chapter,
     pages: ChapterPage[],
+    onProgress?: (completed: number, total: number) => void,
   ): Promise<OfflineChapter> {
+    if (typeof caches === 'undefined') {
+      throw new Error('Armazenamento offline (Cache Storage) indisponível neste navegador.');
+    }
+    if (pages.length === 0) {
+      throw new Error('Este capítulo não possui páginas para salvar offline.');
+    }
+
+    const cache = await caches.open(OFFLINE_CACHE_NAME);
+    const cachedUrls: string[] = [];
+    let totalBytes = 0;
+
+    try {
+      for (let i = 0; i < pages.length; i++) {
+        const page = pages[i];
+        const isDataUrl = page.image_url.startsWith('data:');
+        const response = isDataUrl
+          ? await fetch(page.image_url)
+          : await fetch(page.image_url, { mode: 'cors' });
+        if (!response.ok) {
+          throw new Error(`Falha ao baixar página ${page.page_number} (${response.status}).`);
+        }
+        const blob = await response.blob();
+        totalBytes += blob.size;
+        const cacheKey = isDataUrl
+          ? `${window.location.origin}/__nanquim_offline__/${encodeURIComponent(chapter.id)}/p${page.page_number}`
+          : page.image_url;
+        await cache.put(
+          cacheKey,
+          new Response(blob, {
+            headers: {
+              'Content-Type': blob.type || 'image/webp',
+            },
+          }),
+        );
+        cachedUrls.push(cacheKey);
+        onProgress?.(i + 1, pages.length);
+      }
+    } catch (error) {
+      // Clean up partial downloads so we never report an incomplete chapter as offline
+      await Promise.all(cachedUrls.map((url) => cache.delete(url).catch(() => false)));
+      throw error;
+    }
+
     const db = await openOfflineDb();
     const record: OfflineChapter = {
       chapter_id: chapter.id,
@@ -677,7 +759,9 @@ class YomiStorageService {
       chapter_number: chapter.number,
       chapter_title: chapter.title,
       pages,
-      size_bytes: Math.max(1024, pages.length * 180_000),
+      size_bytes: totalBytes,
+      has_cached_blobs: true,
+      cached_pages_count: pages.length,
       downloaded_at: new Date().toISOString(),
     };
     await new Promise<void>((resolve, reject) => {
@@ -691,8 +775,57 @@ class YomiStorageService {
     return record;
   }
 
+  async resolveOfflinePagesWithBlobs(
+    chapterId: string,
+  ): Promise<{ pages: ChapterPage[]; revoke: () => void } | null> {
+    const record = await this.getOfflineChapterById(chapterId);
+    if (!record || record.pages.length === 0) return null;
+
+    if (typeof caches === 'undefined') {
+      return { pages: record.pages, revoke: () => {} };
+    }
+
+    const cache = await caches.open(OFFLINE_CACHE_NAME);
+    const createdUrls: string[] = [];
+    const resolvedPages: ChapterPage[] = [];
+
+    for (const page of record.pages) {
+      const cacheKey = page.image_url.startsWith('data:')
+        ? `${window.location.origin}/__nanquim_offline__/${encodeURIComponent(chapterId)}/p${page.page_number}`
+        : page.image_url;
+      const match = await cache.match(cacheKey);
+      if (match) {
+        const blob = await match.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        createdUrls.push(objectUrl);
+        resolvedPages.push({ ...page, image_url: objectUrl });
+      } else {
+        resolvedPages.push(page);
+      }
+    }
+
+    return {
+      pages: resolvedPages,
+      revoke: () => {
+        createdUrls.forEach((url) => URL.revokeObjectURL(url));
+      },
+    };
+  }
+
   async removeOfflineChapter(chapterId: string): Promise<void> {
     try {
+      const existing = await this.getOfflineChapterById(chapterId);
+      if (existing && typeof caches !== 'undefined') {
+        const cache = await caches.open(OFFLINE_CACHE_NAME);
+        await Promise.all(
+          existing.pages.map((p) => {
+            const cacheKey = p.image_url.startsWith('data:')
+              ? `${window.location.origin}/__nanquim_offline__/${encodeURIComponent(chapterId)}/p${p.page_number}`
+              : p.image_url;
+            return cache.delete(cacheKey).catch(() => false);
+          }),
+        );
+      }
       const db = await openOfflineDb();
       await new Promise<void>((resolve) => {
         const tx = db.transaction(IDB_STORE, 'readwrite');

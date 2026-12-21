@@ -441,7 +441,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 )}
                 <label
                   title="Alterar foto de perfil"
-                  className="absolute -bottom-1.5 -right-1.5 w-9 h-9 rounded-xl bg-[var(--color-primary)] hover:bg-[#d82462] border-2 border-[var(--color-surface)] text-white flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+                  className="absolute -bottom-1.5 -right-1.5 w-9 h-9 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] border-2 border-[var(--color-surface)] text-white flex items-center justify-center shadow-lg cursor-pointer transition-colors"
                 >
                   {uploadingQuickAvatar ? (
                     <Loader2 size={15} className="animate-spin" />

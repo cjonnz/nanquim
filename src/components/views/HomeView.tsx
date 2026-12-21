@@ -561,6 +561,81 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </section>
 
+      {/* Organized Segment Shelves (Mangás · HQs · Manhwas) */}
+      {formatTab === 'ALL' &&
+        SERIES_FORMATS.filter((fmt) => formatCounts[fmt.id] > 0).length >= 2 && (
+          <section className="space-y-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {SERIES_FORMATS.map((fmt) => {
+                const items = publishedSeries.filter((s) => resolveSeriesFormat(s) === fmt.id);
+                if (items.length === 0) return null;
+                const meta = getFormatMeta(fmt.id);
+                return (
+                  <div
+                    key={fmt.id}
+                    className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]/80 p-5 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: meta.dotColor }}
+                        />
+                        <h3 className="font-display text-xl font-semibold text-[var(--color-text)] truncate">
+                          {fmt.plural}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFormatTab(fmt.id)}
+                        className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[var(--color-text-muted)] hover:text-[var(--color-primary)] cursor-pointer shrink-0"
+                      >
+                        Ver {items.length} →
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {items.slice(0, 3).map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => onSelectSeries(s.id)}
+                          className="w-full text-left flex items-center gap-3.5 p-2 -mx-2 rounded-xl hover:bg-[var(--color-surface-soft)] transition-colors cursor-pointer group"
+                        >
+                          <div className="w-12 h-16 rounded-lg overflow-hidden shrink-0 nanquim-book-frame border border-[var(--color-border)]">
+                            <EditorialCover
+                              title={s.title}
+                              genre={s.genres?.[0]}
+                              coverUrl={s.cover_url}
+                              compact
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="font-display text-base font-semibold truncate text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors">
+                              {s.title}
+                            </p>
+                            <p className="text-[11px] text-[var(--color-text-muted)] truncate">
+                              {s.author}
+                            </p>
+                            <p className="font-mono text-[10.5px] text-[var(--color-gold)] tabular-nums">
+                              {s.chapters_count || 0} cap. ·{' '}
+                              {s.status === 'FINALIZADO'
+                                ? 'Finalizado'
+                                : s.status === 'HIATO'
+                                  ? 'Hiato'
+                                  : 'Em lançamento'}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
       {/* Latest Updates (refined hairline index list) */}
       {latestUpdates.length > 0 && (
         <section className="space-y-5">

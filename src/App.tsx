@@ -17,6 +17,7 @@ import { AuthProvider, useAuth } from './hooks/useAuth';
 import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { yomiStorage } from './services/storage';
 import { yomiFirestore } from './services/yomiFirestore';
+import { isShowcaseId } from './data/showcaseCatalog';
 import { HomeView } from './components/views/HomeView';
 import { ExploreView } from './components/views/ExploreView';
 import { SeriesDetailView } from './components/views/SeriesDetailView';
@@ -68,6 +69,17 @@ function parseHashRoute(): RouteState {
   if (hash === 'admin') return { view: 'ADMIN' };
   if (hash.startsWith('series/')) {
     return { view: 'SERIES', seriesId: decodeURIComponent(hash.slice('series/'.length)) };
+  }
+  if (hash.startsWith('reader/')) {
+    const parts = hash.slice('reader/'.length).split('/');
+    if (parts.length >= 2 && parts[0] && parts[1]) {
+      return {
+        view: 'READER',
+        seriesId: decodeURIComponent(parts[0]),
+        chapterId: decodeURIComponent(parts[1]),
+        initialPage: Number(parts[2]) || 1,
+      };
+    }
   }
   return { view: 'HOME' };
 }
@@ -164,7 +176,7 @@ const YomiShell: React.FC = () => {
 
   const handleOpenReader = useCallback(
     (seriesId: string, chapterId: string, initialPage = 1) => {
-      if (isVisitor) {
+      if (isVisitor && !isShowcaseId(chapterId)) {
         openAuth('Entre com sua conta Google verificada para abrir capítulos no leitor.');
         return;
       }

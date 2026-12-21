@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { auth } from './firebase';
 import { yomiFirestore } from './yomiFirestore';
-import { Chapter, ChapterPage, ProcessingUploadJob, Series } from '../types';
+import { Chapter, ChapterAccessTier, ChapterPage, ProcessingUploadJob, Series } from '../types';
 
 const MAX_UPLOAD_BYTES = 180 * 1024 * 1024;
 const MAX_PAGES_PER_CHAPTER = 300;
@@ -121,6 +121,7 @@ export async function processAndUploadChapterBatch(params: {
   chapterNumber: number;
   chapterTitle: string;
   published: boolean;
+  accessTier?: ChapterAccessTier;
   signal?: AbortSignal;
   onProgress?: UploadProgressCallback;
 }): Promise<{ chapter: Chapter; pages: ChapterPage[]; job: ProcessingUploadJob }> {
@@ -137,6 +138,7 @@ export async function processAndUploadChapterBatch(params: {
     chapterNumber,
     chapterTitle,
     published,
+    accessTier = 'FREE',
     signal,
     onProgress,
   } = params;
@@ -248,13 +250,14 @@ export async function processAndUploadChapterBatch(params: {
       title: chapterTitle.trim() || `Capítulo ${chapterNumber}`,
       pages_count: pages.length,
       published,
+      access_tier: accessTier,
       pdf_file_name: displayName,
       storage_folder: `series/${series.id}/chapters/${chapterId}/pages`,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
 
-    await yomiFirestore.saveChapterPages(chapterId, series.id, published, pages);
+    await yomiFirestore.saveChapterPages(chapterId, series.id, published, pages, accessTier);
     await yomiFirestore.upsertChapter(chapter);
 
     const existingChapters = await yomiFirestore.listChaptersBySeries(series.id, true);

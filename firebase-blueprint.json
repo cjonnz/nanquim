@@ -12,7 +12,8 @@
         "full_name": { "type": "string", "minLength": 3, "maxLength": 125 },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
-        "avatar_url": { "type": "string", "maxLength": 500 },
+        "avatar_url": { "type": "string", "maxLength": 800 },
+        "banner_url": { "type": "string", "maxLength": 800 },
         "bio": { "type": "string", "maxLength": 240 },
         "role": { "type": "string", "enum": ["OWNER", "ADMIN", "MODERATOR", "EDITOR", "READER"] },
         "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED", "BANNED"] },
@@ -70,6 +71,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "format": { "type": "string", "enum": ["MANGA", "HQ", "MANHWA"] },
         "synopsis": { "type": "string", "maxLength": 2000 },
         "author": { "type": "string", "minLength": 1, "maxLength": 100 },
         "cover_url": { "type": "string", "maxLength": 800 },
@@ -97,18 +99,33 @@
         "title": { "type": "string", "maxLength": 160 },
         "pages_count": { "type": "number" },
         "published": { "type": "boolean" },
+        "access_tier": { "type": "string", "enum": ["FREE", "SUBSCRIBER"] },
         "created_at": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "series_id", "number", "title", "pages_count", "published", "created_at"]
     },
+    "ChapterPageRecord": {
+      "title": "ChapterPageRecord",
+      "description": "Normalized single-page record inside chapters/{chapterId}/pages/{pageId}.",
+      "type": "object",
+      "properties": {
+        "page_number": { "type": "number" },
+        "image_url": { "type": "string", "maxLength": 1000 },
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "storage_path": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["page_number", "image_url"]
+    },
     "ChapterPagesDoc": {
       "title": "ChapterPagesDoc",
-      "description": "Ordered image page manifest for a chapter stored in Firebase Storage.",
+      "description": "Legacy ordered image page manifest for a chapter stored in Firebase Storage.",
       "type": "object",
       "properties": {
         "chapter_id": { "type": "string", "maxLength": 128 },
         "series_id": { "type": "string", "maxLength": 128 },
         "published": { "type": "boolean" },
+        "access_tier": { "type": "string", "enum": ["FREE", "SUBSCRIBER"] },
         "pages": { "type": "array" },
         "updated_at": { "type": "string", "format": "date-time" }
       },
@@ -237,6 +254,75 @@
         "updated_at": { "type": "string", "format": "date-time" }
       },
       "required": ["maintenance_mode", "allow_new_registrations", "adSenseReady", "offline_downloads_enabled", "comments_enabled"]
+    },
+    "SubscriptionPlan": {
+      "title": "SubscriptionPlan",
+      "description": "Public catalog definition for a paid reader plan managed exclusively by OWNER.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 500 },
+        "price_cents": { "type": "number" },
+        "currency": { "type": "string", "enum": ["BRL"] },
+        "interval": { "type": "string", "enum": ["MONTHLY", "YEARLY"] },
+        "active": { "type": "boolean" },
+        "features": { "type": "array" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "price_cents", "currency", "interval", "active", "features", "created_at", "updated_at"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Server-managed subscription record written exclusively via trusted backend (Admin SDK).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "plan_id": { "type": "string", "maxLength": 64 },
+        "provider": { "type": "string", "enum": ["MERCADO_PAGO", "MANUAL"] },
+        "provider_subscription_id": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["ACTIVE", "PAST_DUE", "CANCELLED", "EXPIRED", "TRIALING"] },
+        "current_period_start": { "type": "string", "format": "date-time" },
+        "current_period_end": { "type": "string", "format": "date-time" },
+        "cancel_at_period_end": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "user_id", "plan_id", "provider", "status", "current_period_start", "current_period_end", "created_at", "updated_at"]
+    },
+    "UserEntitlement": {
+      "title": "UserEntitlement",
+      "description": "Server-authoritative access state per UID used directly by Firestore and Storage rules.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "has_active_subscription": { "type": "boolean" },
+        "plan_id": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["ACTIVE", "PAST_DUE", "CANCELLED", "EXPIRED", "TRIALING", "NONE"] },
+        "valid_until_ms": { "type": "number" },
+        "source": { "type": "string", "enum": ["MERCADO_PAGO", "MANUAL", "SYSTEM"] },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "has_active_subscription", "status", "valid_until_ms", "source", "updated_at"]
+    },
+    "PaymentEvent": {
+      "title": "PaymentEvent",
+      "description": "Server-only webhook idempotency log for Mercado Pago notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["MERCADO_PAGO"] },
+        "event_id": { "type": "string", "maxLength": 128 },
+        "event_type": { "type": "string", "maxLength": 80 },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "subscription_id": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["RECEIVED", "PROCESSED", "IGNORED", "FAILED"] },
+        "processed_at": { "type": "string", "format": "date-time" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "provider", "event_id", "event_type", "status", "created_at"]
     }
   },
   "firestore": {
@@ -262,11 +348,15 @@
     },
     "/chapters/{chapterId}": {
       "schema": { "$ref": "#/entities/Chapter" },
-      "description": "Chapter metadata documents."
+      "description": "Chapter metadata documents with optional access_tier (defaults to FREE)."
+    },
+    "/chapters/{chapterId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/ChapterPageRecord" },
+      "description": "Normalized per-page documents protected by parent chapter access_tier and entitlements."
     },
     "/chapterPages/{chapterId}": {
       "schema": { "$ref": "#/entities/ChapterPagesDoc" },
-      "description": "Ordered rendered page manifest referencing Firebase Storage."
+      "description": "Legacy ordered rendered page manifest referencing Firebase Storage."
     },
     "/readingProgress/{progressId}": {
       "schema": { "$ref": "#/entities/ReadingProgress" },
@@ -315,6 +405,22 @@
     "/appSettings/{settingId}": {
       "schema": { "$ref": "#/entities/AppSettings" },
       "description": "Global platform configuration."
+    },
+    "/subscriptionPlans/{planId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPlan" },
+      "description": "Active subscription plans readable publicly; writable only by OWNER."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "User subscription history readable by owner/admin; writable only by trusted backend."
+    },
+    "/userEntitlements/{uid}": {
+      "schema": { "$ref": "#/entities/UserEntitlement" },
+      "description": "Authoritative subscription entitlement doc per UID; writable only by trusted backend."
+    },
+    "/paymentEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/PaymentEvent" },
+      "description": "Webhook idempotency log readable by admin; writable only by trusted backend."
     }
   }
 }

@@ -1,14 +1,34 @@
-# YOMI — Arquitetura Técnica
+# NANQUIM — Arquitetura Técnica
 
 ## Visão Geral
-Plataforma digital de leitura de quadrinhos, webtoons e mangás em pt-BR (`LEIA · DESCUBRA · EXPLORE`), construída em React 19 + TypeScript + Vite 6 + Tailwind CSS v4 sobre Firebase (`Auth`, `Cloud Firestore`, `Firebase Storage`) e PWA offline-first com `vite-plugin-pwa` + IndexedDB.
+Biblioteca digital editorial (PWA) para leitura de **Mangás, HQs e Manhwas** em pt-BR (`TINTA · QUADRO · HISTÓRIA`), construída em **React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Motion v12** sobre **Firebase** (`Authentication`, `Cloud Firestore`, `Firebase Storage`, `Analytics`) do projeto `yomi-comics` (banco `(default)`).
 
 ## Camadas
-- **Autenticação & RBAC (`src/hooks/useAuth.tsx`)**: Google Sign-In via `signInWithPopup` com verificação obrigatória de `emailVerified` e cadastro único em `/users/{uid}` + `/usernames/{username}`. O proprietário exclusivo é `jonjoaoneves@gmail.com` mediante Custom Claim `owner: true` (atribuída via `scripts/set-owner-claim.mjs` com Firebase Admin SDK), com papéis delegados em `staffRoles/{uid}` e convites com expiração em `staffInvites/{email}`.
+- **Identidade & Tema Duplo (`src/hooks/useTheme.tsx`, `src/index.css`, `src/components/ui/NanquimBrandLogo.tsx`)**:
+  - Tema **Papel Washi** (claro) e **Nanquim** (escuro) com `@custom-variant dark (&:where(.dark, .dark *));`, preferência persistida em `localStorage` (`nanquim_theme`), script inline anti-flash no `index.html` e transição circular via **View Transitions API**.
+  - Símbolo **G-Pen Nib** em SVG (`public/assets/brand/`), retícula `nanquim-halftone` e artes de destaque responsivas em `src/assets/images/nanquim_hero_*.jpg` (cacheadas sob demanda via Workbox `runtimeCaching`).
+- **Autenticação & RBAC (`src/hooks/useAuth.tsx`)**:
+  - Google Sign-In via `signInWithPopup` com exigência de `emailVerified` e cadastro único em `/users/{uid}` + `/usernames/{username}`.
+  - Proprietário exclusivo: `jonjoaoneves@gmail.com` com Custom Claim `owner: true` (atribuída via `scripts/set-owner-claim.mjs` usando Firebase Admin SDK em ambiente confiável).
+  - Papéis delegados em `staffRoles/{uid}` e convites com expiração em `staffInvites/{email}`.
 - **Persistência (`src/services/firebase.ts`, `src/services/yomiFirestore.ts`, `src/services/storage.ts`)**:
-  - `firebase.ts` inicializa `Auth`, `Firestore` (`(default)` em `yomi-comics`), `Storage` e `Analytics` seguro (`isSupported()`) diretamente a partir de `firebase-applet-config.json`, com `testConnection()` e `handleFirestoreError`.
-  - `yomiFirestore.ts` centraliza operações CRUD tipadas no Firestore e uploads no Storage, incluindo auditoria estruturada, contagens agregadas, checagem de saúde e proteção de exclusões.
-  - `storage.ts` (`sogaStorage`) mantém estado reativo em memória/cache local e IndexedDB (`yomi_offline_db`) sincronizado com a nuvem.
-- **Processamento Real de PDF (`src/services/pdfProcessor.ts`)**: Usa `pdfjs-dist` no navegador para validar PDFs (até 150 MB / 300 págs), renderizar cada página em `<canvas>`, converter em WebP/JPEG e enviar ao Firebase Storage, impedindo publicação parcial caso nem todas as páginas sejam enviadas.
-- **Leitor (`src/components/reader/ReaderEngine.tsx`)**: Modos `LTR`, `RTL`, `WEBTOON` e `DOUBLE_PAGE`, fila de pré-carregamento (`PRELOAD_AHEAD = 3`), anotações privadas por página, marcadores, rastreamento de tempo com selo de marcos e rodapé de progresso restante.
-- **Painel Administrativo OWNER (`/admin` / `#/admin`, `src/components/views/AdminView.tsx`)**: 10 módulos isolados por permissão (`Visão geral`, `Catálogo`, `Capítulos e uploads`, `Moderação`, `Usuários`, `Equipe e permissões`, `Comunidade`, `Configurações`, `Auditoria`, `Saúde do sistema`).
+  - `firebase.ts` inicializa Auth, Firestore `(default)`, Storage e Analytics (`isSupported()`) a partir de `firebase-applet-config.json`, com `testConnection()` e `handleFirestoreError`.
+  - `yomiFirestore.ts` centraliza CRUD tipado, uploads no Storage, auditoria estruturada, contagens agregadas (`getCountFromServer`) e helpers de **paginação determinística por cursor** (`FirestorePage<T>`, `startAfter` + desempate por `documentId()` em `listAccountsPage`, `listSeriesPage`, `listChaptersBySeriesPage`, `listCommentsPage` e `listAuditLogsPage`), mantendo os métodos `list*` legados compatíveis.
+  - `storage.ts` (`yomiStorage`) mantém cache local em memória/`localStorage` e IndexedDB (`yomi_offline_db`) para progresso, favoritos, anotações, marcadores e registros de capítulos offline.
+- **Pipeline de Upload de Capítulos**:
+  - **PDF (`src/services/pdfProcessor.ts`)**: `pdfjs-dist` no navegador (até 150 MB / 300 páginas), renderização em `<canvas>`, conversão WebP/JPEG e envio ao Storage.
+  - **ZIP/CBZ e lote de imagens (`src/services/chapterUploadPipeline.ts`)**: `jszip`, ordenação natural (`Intl.Collator`), conversão para WebP no navegador (até 180 MB / 300 páginas) e envio ao Storage.
+- **Leitor (`src/components/reader/ReaderEngine.tsx`)**:
+  - Modo automático por formato (`MANGA → RTL`, `HQ → LTR`, `MANHWA → WEBTOON`) + `DOUBLE_PAGE`.
+  - Superfície alternável **Noite / Grafite / Papel**, auto-ocultar barras, zonas de toque laterais, slider de página, menu rápido de capítulos, tela de fim de capítulo (próximo capítulo + comentários), marcadores, anotações privadas e pré-carregamento (`PRELOAD_AHEAD = 3`).
+- **Painel Administrativo OWNER (`#/admin`, `src/components/views/AdminView.tsx`)**:
+  - 10 módulos isolados por permissão (`Visão geral`, `Catálogo`, `Capítulos e uploads`, `Moderação`, `Usuários`, `Equipe e permissões`, `Comunidade`, `Configurações`, `Auditoria`, `Saúde do sistema`).
+- **Roteamento & Offline**:
+  - Navegação atual via hash (`window.location.hash`, `#/...`), compatível com Firebase Hosting (`firebase.json` já inclui rewrite `** → /index.html`).
+  - `vite-plugin-pwa` gera `manifest.webmanifest` e Service Worker com cache de app shell, fontes e imagens `.jpg` locais sob demanda.
+
+## Limitações Atuais & Plano de Normalização
+1. **Offline de imagens**: `yomiStorage.downloadChapterOffline` hoje persiste apenas metadados/URLs e estimativa fixa (`180 KB × páginas`) no IndexedDB — não armazena blobs binários nem criptografia.
+2. **Normalização futura de `chapterPages/{chapterId}`**: atualmente todas as páginas (até 300) ficam em um único documento. Para evitar o limite de 1 MiB em capítulos densos e preparar controle granular de acesso/assinatura, o schema alvo (Fases 2–4) deve migrar para subcoleção `chapters/{chapterId}/pages/{pageNumber}` com leitura em lote paginada e flag `access_tier` (`FREE` | `SUBSCRIBER`) no capítulo.
+3. **Backend server-side ausente**: `firebase.json` configura apenas `firestore`, `storage` e `hosting`. Integrações de pagamento (Mercado Pago), webhooks idempotentes, concessão segura de entitlements e URLs assinadas exigirão Cloud Functions (plano Blaze) ou runtime próprio (Cloud Run/Node).
+4. **Compatibilidade de nomes legados**: `yomi-comics` (Firebase), `yomiFirestore.ts`, chaves `yomi_*` no navegador e PNGs `public/assets/brand/icons/yomi-icon-*.png` mantêm os nomes históricos por compatibilidade; o conteúdo visual e a interface exibem apenas **NANQUIM**.

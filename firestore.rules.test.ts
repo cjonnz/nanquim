@@ -1,5 +1,5 @@
 /**
- * Security Specification Verification Suite for YOMI firestore.rules and storage.rules.
+ * Security Specification Verification Suite for NANQUIM firestore.rules and storage.rules.
  * Runs static invariant assertions offline and notes when FIRESTORE_EMULATOR_HOST is absent.
  */
 import fs from 'node:fs';
@@ -42,12 +42,23 @@ const firestoreAssertions: Array<{ name: string; pattern: RegExp }> = [
   { name: 'Critical appSettings locked to OWNER', pattern: /match \/appSettings\/\{settingId\}[\s\S]*incoming\(\)\.maintenance_mode == existing\(\)\.maintenance_mode[\s\S]*incoming\(\)\.allow_new_registrations == existing\(\)\.allow_new_registrations/ },
   { name: 'Path ID validation helper', pattern: /function isValidId\(id\)/ },
   { name: 'Optional banner_url allowed in user profile schema and update', pattern: /'banner_url'/ },
+  { name: 'Upload job limit aligned to 180 MB for ZIP/CBZ pipeline', pattern: /file_size_bytes <= 188743680/ },
+  { name: 'Chapter access_tier validated (FREE | SUBSCRIBER)', pattern: /data\.access_tier in \['FREE', 'SUBSCRIBER'\]/ },
+  { name: 'Server entitlement helper checks active status and expiration', pattern: /function hasActiveEntitlement\(\)[\s\S]*userEntitlements[\s\S]*valid_until_ms > request\.time\.toMillis\(\)/ },
+  { name: 'Chapter access defaults to FREE and gates SUBSCRIBER by entitlement', pattern: /function isChapterAccessAllowed\(chapterData\)[\s\S]*access_tier == 'FREE'[\s\S]*hasActiveEntitlement\(\)/ },
+  { name: 'Normalized chapters/{chapterId}/pages subcollection protected by parent gate', pattern: /match \/pages\/\{pageId\}[\s\S]*canReadChapterByParent\(chapterId\)/ },
+  { name: 'Legacy chapterPages checks both own and parent access_tier', pattern: /match \/chapterPages\/\{chapterId\}[\s\S]*isChapterAccessAllowed\(resource\.data\)[\s\S]*canReadChapterByParent\(chapterId\)/ },
+  { name: 'Subscription plans writable exclusively by OWNER', pattern: /match \/subscriptionPlans\/\{planId\}[\s\S]*isRootOwner\(\)[\s\S]*isValidSubscriptionPlan\(incoming\(\)\)/ },
+  { name: 'Subscriptions collection denies all client writes', pattern: /match \/subscriptions\/\{subscriptionId\}[\s\S]*allow create, update, delete: if false;/ },
+  { name: 'User entitlements collection denies all client writes', pattern: /match \/userEntitlements\/\{uid\}[\s\S]*allow create, update, delete: if false;/ },
+  { name: 'Payment events log restricted to admin read and denies all client writes', pattern: /match \/paymentEvents\/\{eventId\}[\s\S]*allow get, list: if isAdmin\(\);[\s\S]*allow create, update, delete: if false;/ },
 ];
 
 const storageAssertions: Array<{ name: string; pattern: RegExp }> = [
   { name: 'Storage Custom Claim owner==true check', pattern: /request\.auth\.token\.owner == true[\s\S]*jonjoaoneves@gmail\.com/ },
   { name: 'Storage references (default) Firestore DB ID', pattern: /databases\/\(default\)\/documents\/staffRoles/ },
   { name: 'Storage protects unpublished chapter pages', pattern: /isChapterPublished\(chapterId\)/ },
+  { name: 'Storage enforces chapter access_tier via userEntitlements', pattern: /function isChapterAccessAllowed\(chapterId\)[\s\S]*access_tier == 'FREE'[\s\S]*hasActiveEntitlement\(\)/ },
   { name: 'Storage default deny catch-all', pattern: /match \/\{allPaths=\*\*\}[\s\S]*allow read, write: if false;/ },
   { name: 'Storage user banner upload rule', pattern: /match \/users\/\{userId\}\/banner\/\{fileName\}/ },
 ];

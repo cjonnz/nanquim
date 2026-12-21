@@ -82,6 +82,10 @@ export interface ChapterPage {
   storage_path?: string;
 }
 
+export type ChapterAccessTier = 'FREE' | 'SUBSCRIBER';
+export type SubscriptionStatus = 'ACTIVE' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED' | 'TRIALING';
+export type BillingInterval = 'MONTHLY' | 'YEARLY';
+
 export interface Chapter {
   id: string;
   series_id: string;
@@ -90,10 +94,60 @@ export interface Chapter {
   volume?: number;
   pages_count: number;
   published: boolean;
+  access_tier?: ChapterAccessTier;
   storage_folder?: string;
   pdf_file_name?: string;
   created_at: string;
   updated_at?: string;
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  description: string;
+  price_cents: number;
+  currency: 'BRL';
+  interval: BillingInterval;
+  active: boolean;
+  features: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  user_id: string;
+  plan_id: string;
+  provider: 'MERCADO_PAGO' | 'MANUAL';
+  provider_subscription_id?: string;
+  status: SubscriptionStatus;
+  current_period_start: string;
+  current_period_end: string;
+  cancel_at_period_end?: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserEntitlement {
+  uid: string;
+  has_active_subscription: boolean;
+  plan_id?: string;
+  status: SubscriptionStatus | 'NONE';
+  valid_until_ms: number;
+  source: 'MERCADO_PAGO' | 'MANUAL' | 'SYSTEM';
+  updated_at: string;
+}
+
+export interface PaymentEvent {
+  id: string;
+  provider: 'MERCADO_PAGO';
+  event_id: string;
+  event_type: string;
+  user_id?: string;
+  subscription_id?: string;
+  status: 'RECEIVED' | 'PROCESSED' | 'IGNORED' | 'FAILED';
+  processed_at?: string;
+  created_at: string;
 }
 
 export interface ReadingProgress {
@@ -309,5 +363,7 @@ export interface OfflineChapter {
   chapter_title: string;
   pages: ChapterPage[];
   size_bytes: number;
+  has_cached_blobs?: boolean;
+  cached_pages_count?: number;
   downloaded_at: string;
 }

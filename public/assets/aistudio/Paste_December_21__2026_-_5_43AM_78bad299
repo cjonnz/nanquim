@@ -1,0 +1,1839 @@
+# NANQUIM — BLUEPRINT MASTER DE AUDITORIA, REFATORAÇÃO E EVOLUÇÃO COMPLETA DA PLATAFORMA
+
+## PAPEL E RESPONSABILIDADE
+
+Você atuará como uma equipe multidisciplinar de engenharia de software responsável por transformar o NANQUIM em uma plataforma profissional de leitura digital por assinatura.
+
+Assuma simultaneamente as responsabilidades de:
+
+- Arquiteto de software sênior.
+- Engenheiro full-stack especializado em React e TypeScript.
+- Especialista em Firebase, Firestore, Authentication e Storage.
+- Engenheiro de segurança de aplicações.
+- Especialista em sistemas de assinaturas e pagamentos recorrentes.
+- Especialista em proteção de conteúdo digital e DRM.
+- Engenheiro de aplicações PWA e Android.
+- Designer de produto e UX/UI especializado em plataformas editoriais.
+- Engenheiro de qualidade e testes automatizados.
+- Especialista em escalabilidade, desempenho e otimização de custos.
+
+Sua responsabilidade não é simplesmente adicionar telas ou modificar componentes visuais.
+
+Você deve compreender integralmente a arquitetura existente, identificar problemas reais, preservar funcionalidades válidas, corrigir falhas e implementar uma evolução organizada, consistente, segura e sustentável.
+
+O resultado deve ser um produto funcional, não uma demonstração visual.
+
+**Não declare que algo foi implementado se apenas criou a interface. Não declare que uma proteção existe se ela não estiver efetivamente aplicada no backend e nas regras de autorização.**
+
+---
+
+# PARTE 1 — CONTEXTO E OBJETIVO DO PRODUTO
+
+## 1.1. O que é o NANQUIM
+
+NANQUIM é uma plataforma digital de leitura de:
+
+- Mangás.
+- HQs e quadrinhos ocidentais.
+- Manhwas.
+- Webtoons.
+- Graphic novels.
+- Edições especiais.
+- Séries e coleções editoriais.
+
+A plataforma funcionará mediante assinatura.
+
+Não é uma biblioteca pública gratuita.
+
+O objetivo é oferecer uma experiência de leitura premium, com catálogo organizado, excelente leitor, biblioteca pessoal, recursos de descoberta, comunidade e administração completa.
+
+A plataforma precisa funcionar inicialmente como aplicação web, com arquitetura que permita futuramente desenvolver um aplicativo Android com leitura offline protegida.
+
+O produto deve ter identidade visual própria. Não deve parecer uma cópia de GlobalComix, WEBTOON, MangaDex, BOOK☆WALKER ou de qualquer outro concorrente.
+
+Queremos estudar e aproveitar as melhores funcionalidades dessas plataformas, combinando-as em uma experiência própria.
+
+## 1.2. Modelo comercial
+
+O acesso ao catálogo será público para descoberta.
+
+Visitantes sem conta poderão:
+
+- Ver as obras cadastradas.
+- Consultar capas.
+- Pesquisar títulos.
+- Consultar autores e artistas.
+- Consultar editoras.
+- Visualizar sinopses.
+- Consultar gêneros e categorias.
+- Consultar volumes e edições.
+- Visualizar a quantidade de capítulos.
+- Consultar informações sobre disponibilidade.
+- Visualizar planos de assinatura.
+- Conhecer as funcionalidades da plataforma.
+
+Entretanto, visitantes sem conta não poderão ler os capítulos.
+
+Ao tentar abrir uma obra para leitura, o sistema deverá apresentar uma experiência de cadastro e assinatura.
+
+O cadastro, por si só, não concede direito de leitura.
+
+Para ler, o usuário deverá ter uma assinatura ativa ou um benefício especial concedido pela administração.
+
+As exceções comerciais são:
+
+- Testes gratuitos.
+- Cortesias.
+- Acessos promocionais.
+- Acessos vitalícios.
+- Benefícios especiais autorizados pelo proprietário.
+
+Esses benefícios precisam ser controlados pelo painel administrativo.
+
+## 1.3. Princípios fundamentais
+
+1. O conteúdo de leitura não é público.
+2. O catálogo pode ser público.
+3. O acesso à leitura depende de autorização real.
+4. O pagamento precisa ser confirmado pelo servidor.
+5. Nenhum usuário comum pode alterar seu próprio plano.
+6. O proprietário deve controlar todos os benefícios.
+7. A administração deve ter registro de todas as ações importantes.
+8. O conteúdo não deve ser disponibilizado como PDF, CBZ ou ZIP para download pelo assinante.
+9. A leitura offline, quando implementada, deve utilizar armazenamento protegido e autorização temporária.
+10. Nenhuma alteração deve destruir dados existentes.
+11. O sistema precisa funcionar corretamente em dispositivos móveis e computadores.
+12. A arquitetura deve considerar o Firebase gratuito inicialmente, evitando gastos desnecessários.
+
+---
+
+# PARTE 2 — AUDITORIA DA ARQUITETURA EXISTENTE
+
+Antes de modificar qualquer código, examine o repositório inteiro.
+
+Repositório:
+
+https://github.com/cjonnz/nanquim
+
+Não suponha que a documentação esteja atualizada. Confirme cada informação diretamente no código.
+
+## 2.1. Tecnologias identificadas na análise anterior
+
+A base existente utiliza:
+
+- React 19.
+- TypeScript.
+- Vite 6.
+- Tailwind CSS 4.
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Storage.
+- PDF.js.
+- IndexedDB.
+- PWA.
+- JSZip.
+- Framer Motion.
+- Lucide.
+
+Confirme as versões atuais no package.json antes de qualquer alteração.
+
+Não atualize dependências sem avaliar compatibilidade.
+
+## 2.2. Arquivos e módulos importantes já identificados
+
+Examine especialmente:
+
+- src/App.tsx
+- src/hooks/useAuth.tsx
+- src/services/yomiFirestore.ts
+- src/services/storage.ts
+- src/services/pdfProcessor.ts
+- src/services/chapterUploadPipeline.ts
+- src/components/views/AdminView.tsx
+- src/components/admin/CatalogAndUploadsPanels.tsx
+- src/components/admin/UsersAndStaffPanels.tsx
+- src/components/admin/AdminShared.tsx
+- src/components/reader/ReaderEngine.tsx
+- src/components/views/HomeView.tsx
+- src/components/views/ExploreView.tsx
+- src/components/views/SeriesDetailView.tsx
+- firestore.rules
+- storage.rules
+- firestore.indexes.json
+- firebase.json
+- vite.config.ts
+- docs/ARCHITECTURE.md
+- docs/SECURITY.md
+- firestore.rules.test.ts
+- index.html
+
+Procure também por componentes, serviços, tipos, hooks e funções que não estejam listados acima, mas que tenham relação com as funcionalidades que serão alteradas.
+
+## 2.3. Arquitetura atual identificada
+
+O projeto já possui:
+
+- Sistema de autenticação Google.
+- Perfis de usuário.
+- Papéis administrativos.
+- Catálogo de obras.
+- Gestão de capítulos.
+- Upload de conteúdo.
+- Leitor digital.
+- Biblioteca pessoal.
+- Histórico e progresso.
+- Favoritos e marcadores.
+- Comentários.
+- Moderação.
+- Sugestões da comunidade.
+- Configurações.
+- Auditoria.
+- Diagnósticos do sistema.
+- PWA e armazenamento local.
+
+A arquitetura já tem uma divisão razoável entre componentes, serviços, hooks e regras de segurança.
+
+Não reconstrua tudo sem necessidade.
+
+Preserve a estrutura válida e refatore apenas o que for necessário.
+
+## 2.4. Identidade visual existente
+
+O projeto possui uma direção artística baseada em:
+
+- Papel Washi.
+- Nanquim.
+- Vermelho-laca.
+- Tipografia Cormorant Garamond.
+- Tipografia Manrope.
+- Tema claro.
+- Tema escuro.
+
+Preserve essa identidade.
+
+O objetivo não é transformar o NANQUIM em um dashboard SaaS genérico.
+
+Evite:
+
+- Gradientes excessivos.
+- Cartões repetitivos sem necessidade.
+- Excesso de bordas arredondadas.
+- Ícones decorativos em todas as áreas.
+- Animações constantes.
+- Efeitos de brilho.
+- Elementos com aparência de interface gerada automaticamente.
+- Textos artificiais e genéricos.
+- Excesso de informações simultâneas.
+
+A interface deve parecer desenvolvida por uma equipe de design editorial profissional.
+
+---
+
+# PARTE 3 — PROBLEMAS CONCRETOS IDENTIFICADOS NA ANÁLISE ANTERIOR
+
+Os pontos abaixo foram identificados no código consultado anteriormente. Verifique se continuam presentes antes de implementar as correções.
+
+Não trate um problema como corrigido apenas porque foi criada uma nova função.
+
+## 3.1. Acesso do proprietário e Custom Claims
+
+Foi identificado que:
+
+- useAuth.tsx reconhece o e-mail configurado como proprietário.
+- A interface administrativa pode ser exibida para esse e-mail.
+- Algumas operações protegidas no Firestore e Storage continuam exigindo a Custom Claim owner: true.
+- A interface pode, portanto, aparecer mesmo quando determinadas operações privilegiadas ainda falham por ausência da claim.
+
+Corrigir esse fluxo.
+
+Requisitos:
+
+1. O proprietário principal deve ser reconhecido de forma consistente.
+2. A autorização efetiva deve ocorrer no backend.
+3. O painel não deve prometer poderes que o backend não concede.
+4. A Custom Claim owner: true deve ser atribuída por processo confiável usando Firebase Admin SDK.
+5. Deve existir um procedimento seguro de inicialização do proprietário.
+6. A conta OWNER não pode ser rebaixada, suspensa ou removida por usuários administrativos comuns.
+7. O e-mail não deve ser a única proteção de autorização.
+8. Nenhuma função privilegiada pode depender exclusivamente de verificações no frontend.
+
+O e-mail configurado como proprietário no projeto deve continuar sendo tratado como uma configuração privada de administração, mas não deve ser considerado segredo de segurança.
+
+Não exponha credenciais, tokens ou segredos no frontend.
+
+## 3.2. Listagem de usuários limitada
+
+Foi identificado:
+
+- listAllAccountsForAdmin() utiliza limit(200).
+- Não há paginação completa por cursor nessa consulta.
+
+Implementar:
+
+- Paginação real no Firestore.
+- Busca por e-mail.
+- Busca por UID.
+- Busca por nome.
+- Filtros por status.
+- Filtros por tipo de acesso.
+- Filtros por plano.
+- Filtros por data de cadastro.
+- Filtros por vencimento.
+- Ordenação.
+- Pesquisa eficiente.
+- Detalhes completos da conta.
+
+Não carregar todos os usuários indiscriminadamente.
+
+## 3.3. Listagem da equipe e convites
+
+Foram identificados limites de 100 registros.
+
+Implementar paginação e pesquisa apropriadas.
+
+Preservar os papéis:
+
+- OWNER.
+- ADMIN.
+- MODERATOR.
+- EDITOR.
+- READER.
+
+Reavaliar permissões de cada papel.
+
+## 3.4. Auditoria
+
+Foi identificado que algumas operações fazem alterações no banco e posteriormente tentam registrar o log.
+
+Em alguns casos, o registro de auditoria é tratado como best effort.
+
+Para operações críticas, isso não é suficiente.
+
+Implementar auditoria confiável no backend.
+
+Registrar:
+
+- Ator.
+- UID do ator.
+- E-mail do ator.
+- Ação.
+- Alvo.
+- Data e horário.
+- Resultado.
+- Motivo.
+- Dados anteriores relevantes.
+- Dados posteriores relevantes.
+- Origem da operação.
+- Identificador da operação.
+
+Nunca permitir que um usuário comum edite ou apague os logs.
+
+## 3.5. Armazenamento offline atual
+
+Foi identificado que:
+
+src/services/storage.ts
+
+A função downloadChapterOffline() guarda metadados e URLs das páginas no IndexedDB, mas não baixa efetivamente os bytes das imagens.
+
+Portanto, a implementação atual não deve ser apresentada como leitura offline completa.
+
+Refazer essa funcionalidade quando a arquitetura de proteção offline estiver definida.
+
+## 3.6. Estrutura de páginas no Firestore
+
+Foi identificado que saveChapterPages() armazena um array de até 300 páginas em um documento.
+
+O Firestore possui limite de 1 MiB por documento.
+
+Isso cria riscos de tamanho, manutenção e desempenho.
+
+Avaliar uma estrutura como:
+
+series/{seriesId}/chapters/{chapterId}/pages/{pageId}
+
+Ou outra estrutura equivalente, devidamente justificada.
+
+Não armazenar imagens dentro do Firestore.
+
+Usar Storage para os arquivos e Firestore para metadados e autorização.
+
+## 3.7. Upload de capítulos
+
+O pipeline atual possui processamento de ZIP e imagens, conversão WebP, processamento sequencial, limite de arquivo e limite de páginas.
+
+Entretanto, foram identificados riscos:
+
+- ZIP inteiro carregado em memória.
+- Falta de controle suficiente do tamanho descompactado.
+- Ausência de limite explícito de pixels.
+- Cancelamento que pode não interromper todas as operações em andamento.
+- Possibilidade de arquivos órfãos após falha parcial.
+- Ausência de limpeza confiável após exclusão.
+- Risco de inconsistência entre capítulo, páginas e arquivos.
+- Uso de identificadores baseados em Date.now(), sujeito a colisões e duplicações.
+- Falta de idempotência completa.
+
+Implementar:
+
+- Limites de tamanho compactado e descompactado.
+- Proteção contra ZIP bombs.
+- Limites de resolução e pixels.
+- Validação real dos arquivos.
+- Cancelamento controlado.
+- Retomada de operações quando possível.
+- Limpeza de arquivos parciais.
+- Identificadores estáveis.
+- Prevenção de capítulos duplicados.
+- Registro das etapas de processamento.
+- Estados PROCESSING, READY, PUBLISHED e FAILED.
+- Publicação somente após verificação de integridade.
+
+A exclusão de um capítulo deve remover ou agendar a remoção de seus arquivos relacionados no Storage.
+
+Não deixar arquivos órfãos acumulando custos.
+
+## 3.8. Rotas e navegação
+
+Foi identificado que a navegação do leitor não estava completamente representada na URL.
+
+Reavaliar:
+
+- URLs compartilháveis.
+- Rotas de obras.
+- Rotas de capítulos.
+- Parâmetros de pesquisa.
+- Filtros.
+- Histórico de navegação.
+- Atualização da página.
+- Links diretos.
+- Metadados SEO.
+
+Estrutura sugerida:
+
+/explorar
+
+/obra/{slug}
+
+/obra/{slug}/capitulo/{chapterSlug}
+
+/biblioteca
+
+/minha-conta
+
+/assinatura
+
+/planos
+
+Não obrigar o usuário a retornar à página inicial ao atualizar o navegador.
+
+Implementar rotas estáveis sem quebrar a navegação atual.
+
+---
+
+# PARTE 4 — NOVO SISTEMA DE ASSINATURAS E BENEFÍCIOS
+
+Esta é uma das prioridades centrais.
+
+Criar uma arquitetura comercial completa.
+
+## 4.1. Tipos de acesso
+
+O sistema deve distinguir claramente:
+
+1. Usuário sem assinatura.
+2. Assinante mensal.
+3. Assinante anual.
+4. Usuário em teste gratuito.
+5. Usuário com cortesia.
+6. Usuário com acesso promocional.
+7. Usuário com acesso vitalício.
+8. Usuário com assinatura vencida.
+9. Usuário com pagamento pendente.
+10. Usuário com pagamento recusado.
+11. Usuário suspenso.
+12. Usuário com benefício revogado.
+
+Não utilizar apenas um booleano isPremium.
+
+O sistema precisa representar corretamente o estado comercial.
+
+## 4.2. Modelo de dados sugerido
+
+Avalie a seguinte organização:
+
+users/{uid}
+
+subscriptionPlans/{planId}
+
+subscriptions/{subscriptionId}
+
+userEntitlements/{uid}/grants/{grantId}
+
+paymentEvents/{eventId}
+
+devices/{deviceId}
+
+readingSessions/{sessionId}
+
+auditLogs/{logId}
+
+Campos ilustrativos para um benefício:
+
+{
+  "uid": "USER_UID",
+  "type": "LIFETIME",
+  "source": "ADMIN_GRANT",
+  "status": "ACTIVE",
+  "startsAt": "TIMESTAMP",
+  "expiresAt": null,
+  "grantedBy": "OWNER_UID",
+  "reason": "Cortesia especial",
+  "createdAt": "TIMESTAMP",
+  "revokedAt": null,
+  "revokedBy": null
+}
+
+Este é apenas um exemplo de estrutura.
+
+Ajuste os tipos e a modelagem à arquitetura real do projeto.
+
+O cliente não pode escrever diretamente nesses registros.
+
+## 4.3. Gestão de benefícios no painel
+
+Criar um módulo chamado:
+
+ASSINATURAS E BENEFÍCIOS
+
+O proprietário deve conseguir:
+
+- Conceder teste gratuito.
+- Conceder acesso por 7 dias.
+- Conceder acesso por 15 dias.
+- Conceder acesso por 30 dias.
+- Conceder acesso por 90 dias.
+- Conceder acesso por seis meses.
+- Conceder acesso por um ano.
+- Conceder acesso vitalício.
+- Conceder período personalizado.
+- Prorrogar benefícios.
+- Revogar benefícios.
+- Suspender benefícios.
+- Consultar histórico.
+- Alterar planos.
+- Consultar origem da autorização.
+
+O formulário de concessão deve conter:
+
+- Usuário.
+- Tipo de benefício.
+- Data de início.
+- Data de vencimento, quando aplicável.
+- Justificativa obrigatória.
+- Observações administrativas.
+- Confirmação da operação.
+
+A concessão deve ser registrada no backend.
+
+O sistema precisa registrar quem concedeu o benefício.
+
+O proprietário deve conseguir oferecer acesso vitalício a um amigo sem transformar essa pessoa em administrador.
+
+O usuário beneficiado continuará com papel READER.
+
+## 4.4. Regras comerciais
+
+A autorização de leitura deve considerar a situação mais apropriada entre assinatura e benefícios ativos.
+
+Não permitir que um benefício expirado continue liberando leitura.
+
+Não permitir que um usuário altere sua própria data de vencimento.
+
+Não permitir que o cliente altere seu plano.
+
+Não permitir que um pagamento pendente libere conteúdo.
+
+Um benefício vitalício não deve ser representado como um pagamento recebido.
+
+Uma cortesia não deve gerar receita fictícia.
+
+## 4.5. Painel individual do usuário
+
+Ao abrir uma conta no painel administrativo, apresentar:
+
+- Dados cadastrais.
+- Status da conta.
+- Papel administrativo.
+- Plano atual.
+- Tipo de acesso.
+- Data de início.
+- Data de vencimento.
+- Situação de renovação.
+- Histórico de pagamentos.
+- Histórico de benefícios.
+- Benefícios ativos.
+- Benefícios revogados.
+- Histórico de leitura.
+- Dispositivos autorizados.
+- Sessões ativas.
+- Denúncias relevantes.
+- Histórico administrativo.
+
+Disponibilizar ações apropriadas conforme o papel do administrador.
+
+---
+
+# PARTE 5 — SISTEMA DE PAGAMENTOS RECORRENTES
+
+Implementar uma integração comercial preparada para operar no Brasil.
+
+Avaliar inicialmente o Mercado Pago, considerando sua API de assinaturas e notificações.
+
+Documentação:
+
+https://www.mercadopago.com.br/developers/pt/docs/subscriptions/overview
+
+Não codificar o sistema de forma que fique permanentemente dependente de um único provedor.
+
+Criar uma camada de abstração de pagamentos.
+
+Exemplo conceitual:
+
+interface PaymentProvider {
+  createSubscription(input): Promise<SubscriptionResult>;
+  cancelSubscription(id): Promise<void>;
+  getSubscription(id): Promise<SubscriptionResult>;
+  verifyWebhook(request): Promise<WebhookEvent>;
+}
+
+A implementação real deve respeitar os tipos e contratos da API escolhida.
+
+## 5.1. Funcionalidades
+
+- Criar assinatura.
+- Consultar assinatura.
+- Cancelar assinatura.
+- Consultar pagamento.
+- Registrar eventos.
+- Tratar pagamentos recusados.
+- Tratar renovações.
+- Tratar reembolsos.
+- Tratar chargebacks.
+- Tratar cancelamentos.
+- Tratar notificações duplicadas.
+- Tratar notificações fora de ordem.
+- Registrar histórico financeiro.
+
+## 5.2. Segurança
+
+O frontend nunca pode confirmar um pagamento por conta própria.
+
+A confirmação deve vir de uma notificação autenticada do provedor, validada no backend.
+
+Utilizar:
+
+- Webhooks.
+- Verificação de assinatura/autenticidade.
+- Idempotência.
+- Registro de eventos.
+- Reconciliação de pagamentos.
+- Tratamento de falhas.
+- Logs.
+- Segredos armazenados exclusivamente no servidor.
+
+Nunca armazenar credenciais privadas em variáveis VITE_ ou arquivos entregues ao navegador.
+
+Nunca considerar a API Key pública do Firebase uma senha secreta. Aplicar as restrições apropriadas de domínio e uso.
+
+## 5.3. Estados de pagamento
+
+Definir claramente:
+
+- PENDING.
+- APPROVED.
+- REJECTED.
+- REFUNDED.
+- CHARGEBACK.
+- CANCELLED.
+- EXPIRED.
+
+Definir a relação entre cada estado e o acesso à leitura.
+
+Não liberar leitura durante um pagamento pendente.
+
+Implementar período de tolerância somente se configurado pelo proprietário.
+
+## 5.4. Área do assinante
+
+Criar uma página de assinatura com:
+
+- Plano atual.
+- Valor.
+- Próxima cobrança.
+- Situação do pagamento.
+- Histórico de cobranças.
+- Forma de pagamento, quando fornecida pelo provedor.
+- Cancelamento.
+- Alteração de plano.
+- Mensagens de pagamento recusado.
+- Orientações de renovação.
+
+Deixar as condições comerciais claras antes da contratação.
+
+Não esconder renovação automática, preço ou condições de cancelamento.
+
+---
+
+# PARTE 6 — CONTROLE DE ACESSO E PROTEÇÃO DE CONTEÚDO
+
+Esta parte deve ser tratada como prioridade crítica.
+
+A leitura deve ser protegida no servidor.
+
+## 6.1. Regras de autorização
+
+Uma pessoa só poderá acessar capítulos se:
+
+- Estiver autenticada.
+- Possuir conta ativa.
+- Não estiver suspensa.
+- Possuir assinatura válida ou benefício ativo.
+- Tiver autorização para aquele conteúdo.
+- Respeitar eventuais limites de dispositivos e sessões.
+
+A interface não é uma barreira de segurança.
+
+O backend e as regras de acesso precisam impor essas condições.
+
+## 6.2. Firebase Storage
+
+Revisar integralmente storage.rules.
+
+Na análise anterior, foi identificado que a leitura de imagens em determinados caminhos do Storage dependia apenas de autenticação verificada.
+
+Isso não é suficiente para uma plataforma paga.
+
+A nova arquitetura deve garantir que usuários sem assinatura não consigam acessar as imagens diretamente.
+
+Avaliar:
+
+- Firebase Storage com regras apropriadas.
+- Backend de autorização.
+- Cloud Functions ou Cloud Run.
+- URLs assinadas e temporárias.
+- Entrega de conteúdo por endpoint protegido.
+- Cache controlado.
+- Separação entre conteúdo publicado e rascunhos.
+
+Não deixar URLs permanentes públicas para os capítulos privados.
+
+A URL de download do Firebase Storage com token pode funcionar como um link compartilhável. Não tratar esse tipo de URL como mecanismo de DRM.
+
+## 6.3. Entrega de imagens
+
+Avaliar um mecanismo em que:
+
+1. O cliente solicita uma página.
+2. O backend valida a sessão.
+3. O backend verifica a assinatura ou benefício.
+4. O backend verifica limites de acesso.
+5. O conteúdo autorizado é entregue.
+6. A requisição é registrada quando apropriado.
+
+Evitar validar novamente todos os dados comerciais a cada pequena operação se houver uma estratégia segura de cache e expiração de autorização.
+
+O cache nunca pode permitir acesso além do prazo de validade da autorização.
+
+## 6.4. Proteção contra extração em massa
+
+Implementar medidas proporcionais:
+
+- Rate limiting.
+- Limites por usuário.
+- Limites por dispositivo.
+- Detecção de comportamento automatizado.
+- Monitoramento de sessões simultâneas.
+- Alertas de comportamento anormal.
+- Revogação de sessões.
+- Auditoria.
+- Limites de requisições.
+- Controle de URLs temporárias.
+
+Não implementar bloqueios falsos de botão direito, teclado ou seleção de texto como se fossem DRM.
+
+Não afirmar que é impossível copiar uma página.
+
+Capturas de tela, gravações e fotografias externas não podem ser eliminadas completamente em uma aplicação web.
+
+## 6.5. Marca-d'água dinâmica
+
+Implementar uma marca-d'água discreta e configurável.
+
+Ela poderá conter uma identificação parcial da conta, identificador de sessão ou código rastreável.
+
+Não exibir dados pessoais completos desnecessariamente.
+
+A marca-d'água não deve prejudicar a leitura.
+
+Avaliar a possibilidade de variar sua posição de maneira controlada.
+
+---
+
+# PARTE 7 — LEITURA OFFLINE PROTEGIDA
+
+A funcionalidade offline atual não é suficiente.
+
+O projeto precisa separar:
+
+- Download de arquivo exportável.
+- Armazenamento interno autorizado para leitura.
+
+O NANQUIM não deverá oferecer PDFs, CBZs ou ZIPs exportáveis como benefício da assinatura.
+
+## 7.1. Modelo de funcionamento desejado
+
+1. Usuário solicita leitura offline.
+2. Backend verifica a assinatura.
+3. Backend verifica o dispositivo.
+4. Conteúdo é disponibilizado em formato protegido.
+5. Aplicação armazena os dados localmente de forma criptografada.
+6. Uma licença temporária autoriza a leitura.
+7. A aplicação renova a licença quando houver conexão.
+8. Quando a licença expirar, exige validação online.
+9. Benefício revogado ou assinatura encerrada impede novas autorizações.
+10. O sistema respeita a validade da licença já emitida conforme a política comercial definida.
+
+A política inicial poderá permitir até sete dias offline, mas deve ser configurável.
+
+## 7.2. Web e Android
+
+Reconheça as limitações técnicas.
+
+Uma PWA não oferece o mesmo nível de proteção de um aplicativo nativo com armazenamento e chaves protegidas.
+
+Não prometa DRM absoluto no navegador.
+
+Implemente primeiro uma solução web segura e limitada.
+
+Prepare a arquitetura para um aplicativo Android futuro, com:
+
+- Armazenamento criptografado.
+- Licenças temporárias.
+- Controle de dispositivos.
+- Renovação de licença.
+- Revogação.
+- Limites de armazenamento.
+- Tratamento de falhas.
+- Sincronização de progresso.
+
+Não implemente criptografia caseira.
+
+Avaliar tecnologias estabelecidas e documentação oficial antes de selecionar qualquer solução.
+
+---
+
+# PARTE 8 — REFORMULAÇÃO DO PAINEL ADMINISTRATIVO
+
+O painel deve continuar sendo uma área exclusiva da administração.
+
+Não tornar módulos administrativos acessíveis a leitores comuns.
+
+## 8.1. Estrutura administrativa desejada
+
+Organizar os módulos:
+
+1. Visão geral.
+2. Catálogo.
+3. Capítulos e uploads.
+4. Assinaturas e benefícios.
+5. Pagamentos.
+6. Usuários.
+7. Dispositivos e sessões.
+8. Equipe e permissões.
+9. Comunidade e moderação.
+10. Relatórios.
+11. Licenças e direitos de conteúdo.
+12. Notificações.
+13. Cupons e campanhas.
+14. Auditoria.
+15. Segurança.
+16. Saúde do sistema.
+17. Configurações.
+
+Não precisa exibir todos os módulos simultaneamente na navegação principal.
+
+Organizar em grupos coerentes.
+
+## 8.2. Visão geral
+
+Apresentar indicadores reais:
+
+- Total de usuários.
+- Usuários ativos.
+- Assinantes ativos.
+- Usuários em teste.
+- Acessos vitalícios.
+- Assinaturas vencendo.
+- Pagamentos pendentes.
+- Pagamentos recusados.
+- Receita recorrente mensal.
+- Receita recorrente anual.
+- Cancelamentos.
+- Taxa de renovação.
+- Obras cadastradas.
+- Capítulos publicados.
+- Uploads pendentes.
+- Falhas de processamento.
+- Denúncias abertas.
+
+Não inventar métricas quando ainda não houver dados.
+
+Apresentar estados vazios adequados.
+
+## 8.3. Gestão de usuários
+
+Permitir:
+
+- Busca global.
+- Paginação.
+- Filtros.
+- Consulta individual.
+- Alteração de status.
+- Concessão de benefícios.
+- Suspensão.
+- Reativação.
+- Revogação de acesso.
+- Consulta de pagamentos.
+- Consulta de histórico.
+- Controle de dispositivos.
+- Encerramento de sessões.
+- Histórico de ações administrativas.
+
+## 8.4. Gestão da equipe
+
+Manter:
+
+OWNER:
+- Acesso administrativo total.
+- Gestão de equipe.
+- Gestão de benefícios.
+- Gestão de pagamentos.
+- Gestão de configurações.
+- Controle de segurança.
+- Gestão de conteúdo.
+- Auditoria.
+
+ADMIN:
+- Gestão operacional.
+- Gestão de usuários conforme permissões.
+- Gestão de conteúdo.
+- Moderação.
+- Consulta de relatórios.
+- Sem poder de remover o OWNER.
+
+EDITOR:
+- Gestão de obras.
+- Gestão de capítulos.
+- Uploads.
+- Metadados.
+- Publicações.
+
+MODERATOR:
+- Denúncias.
+- Comentários.
+- Comunidade.
+- Moderação.
+
+READER:
+- Sem acesso administrativo.
+
+Reavaliar se o papel ADMIN pode conceder benefícios. Se puder, permitir apenas os tipos autorizados pelo OWNER.
+
+Criar permissões granulares quando necessário.
+
+O OWNER deve conseguir controlar os privilégios da equipe.
+
+## 8.5. Auditoria administrativa
+
+Toda ação importante deve gerar registro.
+
+Exemplos:
+
+- Concedeu benefício.
+- Revogou benefício.
+- Alterou assinatura.
+- Cancelou acesso.
+- Alterou plano.
+- Alterou papel administrativo.
+- Publicou capítulo.
+- Excluiu obra.
+- Alterou configuração.
+- Revogou dispositivo.
+- Consultou operação sensível, quando justificável.
+
+O histórico deve ser consultável e protegido contra edição comum.
+
+---
+
+# PARTE 9 — CATÁLOGO, DESCOBERTA E ORGANIZAÇÃO EDITORIAL
+
+Estudar as melhores funcionalidades de GlobalComix, WEBTOON, MangaDex, MANGA Plus e BOOK☆WALKER.
+
+Não copiar a interface.
+
+Aproveitar os princípios funcionais.
+
+## 9.1. Catálogo
+
+Criar uma organização rica em metadados:
+
+- Título.
+- Título original.
+- Títulos alternativos.
+- Sinopse.
+- Capa.
+- Autor.
+- Roteirista.
+- Ilustrador.
+- Artista.
+- Editora.
+- Ano de publicação.
+- Idioma.
+- Gêneros.
+- Temas.
+- Classificação indicativa.
+- Formato.
+- Status de publicação.
+- Quantidade de volumes.
+- Quantidade de capítulos.
+- Data de lançamento.
+- Data de atualização.
+- Licença e origem.
+- Territórios autorizados.
+- Disponibilidade na plataforma.
+
+Não obrigar todos os campos a serem preenchidos se não forem aplicáveis.
+
+## 9.2. Busca avançada
+
+Implementar filtros por:
+
+- Gênero.
+- Tema.
+- Autor.
+- Artista.
+- Editora.
+- Idioma.
+- Ano.
+- Formato.
+- Status.
+- Classificação.
+- Quantidade de capítulos.
+- Obras completas.
+- Obras em andamento.
+- Lançamentos recentes.
+
+Implementar busca eficiente e paginação.
+
+Não carregar o catálogo inteiro no navegador.
+
+## 9.3. Curadoria editorial
+
+Criar espaços para:
+
+- Destaques.
+- Novidades.
+- Mais lidos.
+- Mais avaliados.
+- Clássicos.
+- Obras completas.
+- Obras pouco conhecidas.
+- Coleções temáticas.
+- Recomendações editoriais.
+- Autores em destaque.
+
+As recomendações editoriais devem poder ser configuradas manualmente pelo administrador.
+
+Não depender exclusivamente de algoritmos.
+
+## 9.4. Mapa de universos
+
+Criar uma funcionalidade diferenciadora para HQs e franquias.
+
+Permitir relacionar:
+
+- Personagens.
+- Séries.
+- Edições.
+- Eventos.
+- Spin-offs.
+- Histórias especiais.
+- Cronologias.
+- Participações.
+
+Criar guias de ordem de leitura.
+
+O administrador deverá conseguir cadastrar relações e definir ordem cronológica ou editorial.
+
+Exibir somente informações autorizadas.
+
+---
+
+# PARTE 10 — BIBLIOTECA PESSOAL E EXPERIÊNCIA DO LEITOR
+
+Criar uma biblioteca organizada:
+
+- Lendo.
+- Quero ler.
+- Concluídos.
+- Pausados.
+- Abandonados.
+- Favoritos.
+- Coleções personalizadas.
+
+Implementar:
+
+- Continuação de leitura.
+- Sincronização de progresso.
+- Histórico.
+- Marcadores.
+- Notas privadas.
+- Estatísticas.
+- Preferências de leitura.
+- Notificações de capítulos novos.
+
+O usuário deve conseguir retomar a leitura exatamente de onde parou.
+
+Não perder o progresso quando houver falha de conexão.
+
+## 10.1. Leitor
+
+O leitor precisa oferecer:
+
+- Leitura da esquerda para a direita.
+- Leitura da direita para a esquerda.
+- Rolagem vertical.
+- Página individual.
+- Página dupla quando aplicável.
+- Zoom.
+- Ajuste de largura.
+- Ajuste de altura.
+- Margens.
+- Brilho.
+- Contraste.
+- Tela cheia.
+- Navegação por teclado.
+- Gestos em dispositivos móveis.
+- Pré-carregamento inteligente.
+- Indicador de progresso.
+- Retomada automática.
+- Perfil de leitura por formato.
+
+Não colocar elementos desnecessários sobre as páginas.
+
+A experiência de leitura deve ser limpa.
+
+## 10.2. Guided View
+
+Estudar o modelo Guided View do Kindle/ComiXology.
+
+Avaliar uma leitura quadro a quadro para HQs.
+
+Não implementar recortes automáticos sem validar a qualidade.
+
+Permitir que a funcionalidade seja utilizada somente quando houver metadados de painéis confiáveis.
+
+---
+
+# PARTE 11 — COMUNIDADE E EXPERIÊNCIA SOCIAL
+
+Implementar:
+
+- Comentários por capítulo.
+- Avaliações.
+- Denúncias.
+- Marcação de spoiler.
+- Moderação.
+- Sugestões de obras.
+- Coleções compartilhadas.
+- Perfil de leitura.
+- Notificações.
+
+Comentários precisam respeitar o capítulo em que foram publicados.
+
+Não permitir que comentários de capítulos futuros sejam apresentados indiscriminadamente em capítulos anteriores.
+
+Implementar proteção contra spam, abuso e contas automatizadas.
+
+---
+
+# PARTE 12 — NOTIFICAÇÕES E CALENDÁRIO
+
+Criar calendário de lançamentos.
+
+O usuário pode acompanhar séries específicas.
+
+Quando um capítulo for publicado:
+
+- Notificar usuários que seguem a obra.
+- Atualizar o calendário.
+- Atualizar a biblioteca.
+- Exibir a novidade na página inicial.
+
+Permitir configurar:
+
+- Notificações no site.
+- E-mail, se houver integração.
+- Preferências individuais.
+- Frequência.
+- Desativação.
+
+Não enviar notificações desnecessárias.
+
+---
+
+# PARTE 13 — DESIGN E IDENTIDADE VISUAL
+
+Preservar a identidade visual editorial do NANQUIM.
+
+Referências de design e produto:
+
+- The New York Times.
+- Monocle.
+- Aesop.
+- The Pudding.
+
+Referências funcionais:
+
+- GlobalComix.
+- WEBTOON.
+- MangaDex.
+- MANGA Plus.
+- BOOK☆WALKER.
+- Kindle/ComiXology.
+
+Aproveitar princípios, não copiar telas.
+
+## 13.1. Direção visual
+
+Manter:
+
+- Papel.
+- Nanquim.
+- Vermelho-laca.
+- Tipografia editorial.
+- Contraste.
+- Hierarquia.
+- Composição.
+- Imagens em destaque.
+- Espaçamento cuidadoso.
+
+A interface deve parecer uma publicação editorial digital premium.
+
+## 13.2. Evitar
+
+- Dashboards genéricos.
+- Cards excessivos.
+- Gradientes decorativos.
+- Elementos de IA sem necessidade.
+- Animações constantes.
+- Botões repetitivos.
+- Ícones sem função.
+- Carrosséis automáticos excessivos.
+- Informações duplicadas.
+
+## 13.3. Responsividade
+
+Testar:
+
+- Android.
+- iPhone.
+- Tablets.
+- Notebook.
+- Desktop.
+
+Priorizar a leitura em dispositivos móveis.
+
+Não simplesmente reduzir a interface desktop.
+
+Criar composições específicas para cada tamanho de tela.
+
+---
+
+# PARTE 14 — ESCALABILIDADE E FIREBASE
+
+A plataforma começará utilizando Firebase, com atenção aos custos.
+
+Não migrar toda a infraestrutura sem justificativa.
+
+## 14.1. Firestore
+
+Implementar:
+
+- Paginação por cursor.
+- Consultas específicas.
+- Índices adequados.
+- Estrutura de documentos eficiente.
+- Evitar documentos excessivamente grandes.
+- Evitar leituras desnecessárias.
+- Evitar consultas globais repetidas.
+- Estratégia para contadores.
+- Monitoramento de leituras e escritas.
+
+Não utilizar limites fixos de 100, 120, 150 ou 200 registros como se fossem paginação completa.
+
+## 14.2. Storage
+
+Implementar:
+
+- Organização consistente.
+- Separação de conteúdo privado e público.
+- Limpeza de arquivos órfãos.
+- Controle de acesso.
+- Otimização de imagens.
+- Thumbnails.
+- Conversão eficiente.
+- Cache adequado.
+- Monitoramento de armazenamento e tráfego.
+
+## 14.3. Custos
+
+O projeto deve considerar:
+
+- Armazenamento.
+- Tráfego de imagens.
+- Leituras Firestore.
+- Escritas Firestore.
+- Processamento.
+- Backend.
+- Logs.
+- Notificações.
+- Serviços de pagamento.
+
+Não ativar serviços pagos sem explicar a necessidade.
+
+Firebase Cloud Functions, Cloud Run ou serviços de processamento poderão exigir plano Blaze.
+
+Se uma funcionalidade depender de infraestrutura paga, informar antes de implementá-la.
+
+Não simular uma funcionalidade paga usando código incompleto.
+
+## 14.4. Monitoramento
+
+Criar indicadores para:
+
+- Consumo de Storage.
+- Tráfego de imagens.
+- Erros de autorização.
+- Falhas de pagamento.
+- Erros de processamento.
+- Operações lentas.
+- Falhas de sincronização.
+- Tentativas de abuso.
+
+---
+
+# PARTE 15 — SEO, ROTAS E DESCOBERTA
+
+O catálogo público deve ser encontrável nos mecanismos de pesquisa.
+
+Implementar:
+
+- URLs amigáveis.
+- Metadados individuais por obra.
+- Títulos e descrições.
+- Canonical URLs.
+- Open Graph.
+- Sitemap.
+- Robots.txt.
+- Dados estruturados quando apropriados.
+- Pré-renderização ou SSR, se necessário.
+
+O conteúdo dos capítulos deve continuar protegido.
+
+Não expor páginas de leitura privada por indexação.
+
+Referência:
+
+https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics
+
+---
+
+# PARTE 16 — DIREITOS DE CONTEÚDO E LICENCIAMENTO
+
+Como a plataforma cobrará assinatura, a administração precisa controlar os direitos de distribuição.
+
+Criar campos para:
+
+- Titular dos direitos.
+- Origem.
+- Editora.
+- Tipo de autorização.
+- Território.
+- Período de licença.
+- Data de início.
+- Data de expiração.
+- Restrições.
+- Documentação interna.
+- Situação da autorização.
+
+Criar processo para:
+
+- Denúncia de conteúdo.
+- Revisão.
+- Suspensão.
+- Retirada.
+- Registro da decisão.
+
+Não presumir que possuir um arquivo dá direito de comercializá-lo.
+
+Não disponibilizar material sem autorização apropriada.
+
+---
+
+# PARTE 17 — REFERÊNCIAS DE PESQUISA
+
+Utilize as fontes abaixo como referências de produto, UX, arquitetura e segurança.
+
+Não copie marcas, conteúdo, código ou identidade visual.
+
+## Plataformas de referência
+
+GlobalComix:
+https://globalcomix.com/
+
+WEBTOON:
+https://www.webtoons.com/
+
+MANGA Plus:
+https://mangaplus.shueisha.co.jp/
+
+BOOK☆WALKER:
+https://global.bookwalker.jp/
+
+MangaDex:
+https://mangadex.org/
+
+Kindle:
+https://www.amazon.com/kindle-dbs/fd/kcp
+
+## Firebase e segurança
+
+Custom Claims:
+https://firebase.google.com/docs/auth/admin/custom-claims
+
+Firestore:
+https://firebase.google.com/docs/firestore
+
+Firestore best practices:
+https://firebase.google.com/docs/firestore/best-practices
+
+Storage Security Rules:
+https://firebase.google.com/docs/storage/security
+
+App Check:
+https://firebase.google.com/docs/app-check
+
+Firestore quotas:
+https://firebase.google.com/docs/firestore/quotas
+
+## Pagamentos
+
+Mercado Pago:
+https://www.mercadopago.com.br/developers/pt/docs/subscriptions/overview
+
+## SEO
+
+Google Search Central:
+https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics
+
+## Proteção de publicações digitais
+
+Readium:
+https://readium.org/
+
+Estudar especialmente as limitações de DRM em aplicações web e as possibilidades de proteção em aplicações nativas.
+
+---
+
+# PARTE 18 — PLANO DE EXECUÇÃO OBRIGATÓRIO
+
+Não implemente tudo em uma única alteração gigantesca.
+
+Trabalhe em fases.
+
+Antes de cada fase:
+
+1. Inspecione os arquivos envolvidos.
+2. Identifique dependências.
+3. Identifique riscos.
+4. Defina os arquivos que serão alterados.
+5. Explique a estratégia.
+6. Preserve funcionalidades existentes.
+
+Depois:
+
+1. Implemente.
+2. Execute testes.
+3. Verifique tipos.
+4. Verifique build.
+5. Verifique regras de segurança.
+6. Verifique comportamento.
+7. Registre os arquivos alterados.
+8. Documente pendências.
+
+Não avance silenciosamente quando houver falhas.
+
+## FASE 0 — Auditoria completa
+
+- Examinar o repositório.
+- Conferir a arquitetura real.
+- Identificar componentes duplicados.
+- Identificar código não utilizado.
+- Identificar dependências.
+- Identificar falhas.
+- Conferir regras Firebase.
+- Conferir funções administrativas.
+- Conferir fluxo de autenticação.
+- Conferir upload.
+- Conferir leitor.
+- Conferir armazenamento offline.
+- Conferir responsividade.
+- Conferir documentação.
+
+Produzir um inventário técnico.
+
+Não alterar dados ou excluir funcionalidades nesta fase.
+
+## FASE 1 — Segurança e fundação administrativa
+
+- Corrigir OWNER.
+- Corrigir Custom Claims.
+- Revisar Firestore Rules.
+- Revisar Storage Rules.
+- Implementar autorização real.
+- Corrigir paginação.
+- Melhorar auditoria.
+- Revisar permissões.
+- Testar tentativas de acesso não autorizado.
+
+Esta fase deve estar concluída antes de liberar assinaturas.
+
+## FASE 2 — Sistema de benefícios
+
+- Criar modelos.
+- Criar serviços de backend.
+- Criar módulo administrativo.
+- Implementar teste gratuito.
+- Implementar cortesia.
+- Implementar vitalício.
+- Implementar prorrogação.
+- Implementar revogação.
+- Implementar histórico.
+- Implementar validação de acesso.
+
+Testar concessões e revogações com contas reais de teste.
+
+## FASE 3 — Pagamentos
+
+- Escolher provedor.
+- Criar camada de integração.
+- Configurar ambiente de testes.
+- Implementar assinaturas.
+- Implementar webhooks.
+- Implementar idempotência.
+- Implementar reconciliação.
+- Implementar cancelamento.
+- Implementar renovação.
+- Implementar histórico.
+
+Não utilizar cobranças reais durante testes.
+
+## FASE 4 — Proteção de conteúdo
+
+- Proteger capítulos.
+- Corrigir Storage Rules.
+- Implementar autorização no backend.
+- Criar URLs temporárias ou entrega protegida.
+- Implementar limites.
+- Implementar marca-d'água.
+- Implementar auditoria de acesso.
+- Testar acesso direto às URLs.
+
+## FASE 5 — Refatoração do painel
+
+- Criar assinaturas e benefícios.
+- Melhorar usuários.
+- Melhorar equipe.
+- Criar pagamentos.
+- Criar dispositivos.
+- Criar relatórios.
+- Melhorar configurações.
+- Melhorar auditoria.
+- Melhorar saúde do sistema.
+
+## FASE 6 — Catálogo e descoberta
+
+- Busca avançada.
+- Metadados.
+- Coleções.
+- Curadoria.
+- Lançamentos.
+- Calendário.
+- Mapa de universos.
+- SEO.
+
+## FASE 7 — Biblioteca e leitor
+
+- Melhorar histórico.
+- Melhorar progresso.
+- Melhorar marcadores.
+- Melhorar preferências.
+- Melhorar desempenho.
+- Melhorar leitor móvel.
+- Implementar recursos avançados.
+
+## FASE 8 — Offline
+
+- Definir política.
+- Definir licenças.
+- Definir armazenamento.
+- Implementar armazenamento protegido.
+- Implementar renovação.
+- Implementar revogação.
+- Testar expiração.
+
+Se a implementação web não oferecer proteção suficiente, documentar as limitações e preparar a evolução nativa Android.
+
+## FASE 9 — Comunidade e notificações
+
+- Comentários.
+- Spoilers.
+- Avaliações.
+- Moderação.
+- Calendário.
+- Notificações.
+- Coleções compartilhadas.
+
+## FASE 10 — Otimização e lançamento
+
+- Testes completos.
+- Testes de segurança.
+- Testes de desempenho.
+- Testes móveis.
+- Testes de pagamentos.
+- Testes de autorização.
+- Testes de recuperação.
+- Documentação.
+- Monitoramento.
+- Preparação para produção.
+
+---
+
+# PARTE 19 — TESTES OBRIGATÓRIOS
+
+Criar ou atualizar testes automatizados para todos os fluxos críticos.
+
+## 19.1. Testes de autenticação
+
+- Visitante não acessa capítulos.
+- Usuário sem assinatura não acessa capítulos.
+- Usuário com assinatura ativa acessa capítulos.
+- Usuário com benefício ativo acessa capítulos.
+- Usuário com benefício expirado não acessa.
+- Usuário suspenso não acessa.
+- Usuário com conta ativa mas sem assinatura não acessa.
+- OWNER continua com acesso administrativo correto.
+
+## 19.2. Testes de benefícios
+
+- Conceder sete dias.
+- Conceder trinta dias.
+- Conceder vitalício.
+- Revogar benefício.
+- Prorrogar benefício.
+- Impedir alteração pelo cliente.
+- Registrar auditoria.
+- Impedir que uma cortesia seja contabilizada como receita.
+
+## 19.3. Testes de pagamentos
+
+- Pagamento aprovado.
+- Pagamento recusado.
+- Pagamento pendente.
+- Webhook duplicado.
+- Webhook inválido.
+- Webhook fora de ordem.
+- Cancelamento.
+- Reembolso.
+- Chargeback.
+- Renovação.
+
+## 19.4. Testes de conteúdo
+
+- Acesso sem login.
+- Acesso sem assinatura.
+- Acesso com assinatura.
+- Acesso por URL direta.
+- Acesso por dispositivo não autorizado.
+- Expiração de licença.
+- Revogação de acesso.
+- Limites de requisição.
+
+## 19.5. Testes de upload
+
+- ZIP válido.
+- ZIP inválido.
+- Arquivo muito grande.
+- ZIP bomb.
+- Imagem inválida.
+- Imagem com resolução excessiva.
+- Cancelamento.
+- Falha parcial.
+- Retomada.
+- Exclusão e limpeza.
+- Duplicação de capítulo.
+
+## 19.6. Testes de interface
+
+- Desktop.
+- Tablet.
+- Android.
+- Navegação.
+- Atualização de página.
+- URLs diretas.
+- Estados vazios.
+- Carregamento.
+- Erros.
+- Acessibilidade básica.
+
+Não declare testes aprovados sem executar os testes.
+
+---
+
+# PARTE 20 — REGRAS INEGOCIÁVEIS DE IMPLEMENTAÇÃO
+
+1. Não reconstruir o projeto do zero sem justificativa técnica documentada.
+2. Não remover funcionalidades existentes sem autorização.
+3. Não excluir dados do Firebase.
+4. Não executar migrações destrutivas sem backup e plano de reversão.
+5. Não inventar dados de usuários, obras ou pagamentos.
+6. Não inserir conteúdo fictício em produção.
+7. Não deixar funcionalidades falsas apenas para preencher telas.
+8. Não implementar segurança exclusivamente no frontend.
+9. Não expor segredos.
+10. Não confiar em campos enviados pelo navegador para conceder assinatura.
+11. Não permitir que um READER altere seu próprio benefício.
+12. Não permitir que um ADMIN remova o OWNER.
+13. Não permitir que o cliente marque pagamento como aprovado.
+14. Não disponibilizar arquivos originais exportáveis como leitura offline.
+15. Não declarar DRM absoluto em navegador.
+16. Não ignorar erros de processamento.
+17. Não esconder falhas de testes.
+18. Não instalar bibliotecas desnecessárias.
+19. Não criar duplicações de componentes.
+20. Não modificar a identidade visual sem necessidade.
+21. Não fazer refatorações amplas e não relacionadas à etapa atual.
+22. Não deixar código incompleto, TODOs críticos ou mocks em funcionalidades de produção.
+23. Não alterar regras do Firebase sem testar seus efeitos.
+24. Não confundir conta administrativa com benefício comercial.
+25. Não considerar a documentação substituta de testes reais.
+
+Quando uma funcionalidade depender de serviços pagos, informar claramente.
+
+Quando uma funcionalidade não puder ser implementada com segurança na arquitetura atual, explicar a limitação e propor a alternativa correta.
+
+---
+
+# PARTE 21 — CRITÉRIOS DE ACEITAÇÃO FINAL
+
+O projeto somente poderá ser considerado pronto quando:
+
+- O proprietário acessar todas as áreas administrativas previstas.
+- As permissões administrativas estiverem efetivamente aplicadas no backend.
+- O proprietário conseguir conceder acesso vitalício.
+- O proprietário conseguir conceder sete dias de teste.
+- O proprietário conseguir conceder períodos personalizados.
+- O proprietário conseguir revogar benefícios.
+- O histórico de concessões estiver preservado.
+- O pagamento for confirmado exclusivamente pelo backend.
+- O acesso aos capítulos exigir autorização comercial válida.
+- URLs diretas não permitirem contornar a assinatura.
+- O armazenamento de imagens estiver protegido.
+- A biblioteca e o progresso funcionarem corretamente.
+- O painel apresentar informações reais.
+- O sistema de uploads tiver tratamento de falhas.
+- Os arquivos órfãos forem tratados.
+- A paginação funcionar.
+- A interface for responsiva.
+- As rotas funcionarem após atualização.
+- Os testes críticos forem executados.
+- As regras do Firebase estiverem testadas.
+- A documentação estiver atualizada.
+- Os custos e dependências externas estiverem documentados.
+
+---
+
+# PARTE 22 — FORMATO OBRIGATÓRIO DOS RELATÓRIOS DE EXECUÇÃO
+
+Ao concluir cada fase, apresente um relatório objetivo contendo:
+
+## Fase concluída
+Identifique exatamente o que foi implementado.
+
+## Arquivos modificados
+Liste os caminhos reais dos arquivos alterados.
+
+## Arquivos criados
+Liste os novos arquivos.
+
+## Problemas corrigidos
+Explique os problemas reais resolvidos.
+
+## Testes realizados
+Informe os comandos executados e seus resultados.
+
+## Segurança
+Explique quais verificações foram feitas.
+
+## Pendências
+Liste tudo que ainda não foi concluído.
+
+## Dependências externas
+Informe serviços que exigem configuração, credenciais, pagamento ou ação manual.
+
+## Próxima fase
+Informe o que será executado a seguir.
+
+Não marque uma fase como concluída se ainda houver erros críticos.
+
+---
+
+# INSTRUÇÃO FINAL DE EXECUÇÃO
+
+Comece agora pela FASE 0.
+
+Primeiro, leia e compreenda o código atual do repositório.
+
+Não comece modificando o design.
+
+Não comece criando dezenas de componentes.
+
+Não substitua a arquitetura existente sem justificativa.
+
+Primeiro descubra exatamente como cada funcionalidade está conectada.
+
+Depois apresente o diagnóstico e o plano de execução.
+
+Em seguida, implemente as fases na ordem estabelecida, preservando o funcionamento do projeto.
+
+Se o ambiente permitir executar alterações diretamente, faça as alterações reais, teste e corrija os problemas encontrados.
+
+Se uma operação depender de configuração externa, como credenciais do Mercado Pago, configuração do Firebase Admin SDK, implantação de backend ou autorização de domínio, prepare o código e documente exatamente a ação necessária. Não simule sucesso.
+
+**A prioridade máxima é construir um NANQUIM funcional, seguro, comercialmente consistente, visualmente sofisticado e preparado para crescer.**
+
+O resultado deve ser uma plataforma profissional de leitura por assinatura, não apenas um site bonito com funcionalidades simuladas.
+
+Trabalhe com precisão, valide cada etapa e não sacrifique a segurança ou a integridade dos dados para acelerar a implementação.

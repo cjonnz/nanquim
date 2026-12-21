@@ -154,7 +154,7 @@ export const ModerationPanel: React.FC<{
                               await onReload();
                               toast.success('Comentário ocultado e denúncia resolvida.');
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[#d82462] text-white inline-flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white inline-flex items-center gap-1 cursor-pointer"
                           >
                             <EyeOff size={12} /> Ocultar comentário e resolver
                           </button>

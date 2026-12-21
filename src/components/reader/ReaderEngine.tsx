@@ -18,10 +18,13 @@ import {
   RotateCcw,
   MessageSquare,
   ArrowRight,
+  Lock,
 } from 'lucide-react';
 import { Chapter, ChapterPage, ReadingMode, Series } from '../../types';
 import { yomiStorage } from '../../services/storage';
 import { yomiFirestore } from '../../services/yomiFirestore';
+import { canReadChapterClient, getUserEntitlement } from '../../services/entitlements';
+import { getShowcaseChapterPages, isShowcaseId } from '../../data/showcaseCatalog';
 import { useAuth } from '../../hooks/useAuth';
 import {
   getDefaultReadingModeForFormat,
@@ -72,6 +75,7 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
   const [pages, setPages] = useState<ChapterPage[]>([]);
   const [loadingPages, setLoadingPages] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [lockedForSubscription, setLockedForSubscription] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(Math.max(1, initialPage));
   const [pageDirection, setPageDirection] = useState<1 | -1>(1);
@@ -193,11 +197,13 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
     setMode(getDefaultReadingModeForFormat(resolveSeriesFormat(found)));
   }, [seriesId]);
 
-  // Ensure chapter list & real pages load from Firestore (with IndexedDB offline fallback)
+  // Ensure chapter list & real pages load from Firestore (with Cache Storage offline fallback)
   useEffect(() => {
     let active = true;
+    let revokeOfflineUrls: (() => void) | null = null;
     setLoadingPages(true);
     setLoadError(null);
+    setLockedForSubscription(false);
     setPages([]);
     setCurrentPage(Math.max(1, initialPage));
     setScrollPosition(0);
@@ -209,25 +215,62 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
 
     const fetchPages = async () => {
       try {
-        const offline = await yomiStorage.getOfflineChapterById(chapterId);
-        if (offline && offline.pages.length > 0 && !navigator.onLine) {
-          if (active) setPages(offline.pages);
+        if (isShowcaseId(chapterId)) {
+          const demoPages = getShowcaseChapterPages(chapterId);
+          if (active) {
+            setPages(demoPages);
+          }
           return;
         }
+
+        const chapterMeta = yomiStorage.getChapterById(chapterId);
+        if (chapterMeta && chapterMeta.access_tier === 'SUBSCRIBER' && !canManageCatalog) {
+          const ent = user?.uid ? await getUserEntitlement(user.uid) : null;
+          if (!canReadChapterClient(chapterMeta, ent, canManageCatalog)) {
+            if (active) {
+              setLockedForSubscription(true);
+              setLoadingPages(false);
+            }
+            return;
+          }
+        }
+
+        if (!navigator.onLine) {
+          const resolvedOffline = await yomiStorage.resolveOfflinePagesWithBlobs(chapterId);
+          if (resolvedOffline && active) {
+            revokeOfflineUrls = resolvedOffline.revoke;
+            setPages(resolvedOffline.pages);
+            return;
+          }
+        }
+
         const remotePages = await yomiFirestore.getChapterPages(chapterId);
         if (active) {
           if (remotePages.length > 0) {
             setPages(remotePages);
-          } else if (offline && offline.pages.length > 0) {
-            setPages(offline.pages);
           } else {
-            setPages([]);
+            const resolvedOffline = await yomiStorage.resolveOfflinePagesWithBlobs(chapterId);
+            if (resolvedOffline) {
+              revokeOfflineUrls = resolvedOffline.revoke;
+              setPages(resolvedOffline.pages);
+            } else {
+              setPages([]);
+            }
           }
         }
       } catch (err: unknown) {
-        const offline = await yomiStorage.getOfflineChapterById(chapterId);
-        if (offline && offline.pages.length > 0 && active) {
-          setPages(offline.pages);
+        const message = err instanceof Error ? err.message : '';
+        if (message.toLowerCase().includes('permission') && !canManageCatalog) {
+          const chapterMeta = yomiStorage.getChapterById(chapterId);
+          if (chapterMeta?.access_tier === 'SUBSCRIBER' && active) {
+            setLockedForSubscription(true);
+            return;
+          }
+        }
+        const resolvedOffline = await yomiStorage.resolveOfflinePagesWithBlobs(chapterId);
+        if (resolvedOffline && active) {
+          revokeOfflineUrls = resolvedOffline.revoke;
+          setPages(resolvedOffline.pages);
         } else if (active) {
           setLoadError(
             err instanceof Error
@@ -243,8 +286,9 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
     void fetchPages();
     return () => {
       active = false;
+      revokeOfflineUrls?.();
     };
-  }, [seriesId, chapterId, initialPage, canManageCatalog]);
+  }, [seriesId, chapterId, initialPage, canManageCatalog, user?.uid]);
 
   // Smart preload: next 3 pages + previous page for instant forward/backward flips
   useEffect(() => {
@@ -680,6 +724,28 @@ export const ReaderEngine: React.FC<ReaderEngineProps> = ({
           <div className="my-auto flex flex-col items-center gap-3 text-xs text-[var(--color-text-muted)]">
             <Loader2 size={28} className="animate-spin text-[var(--color-primary)]" />
             <span>Carregando páginas do capítulo...</span>
+          </div>
+        ) : lockedForSubscription ? (
+          <div className="my-auto max-w-md text-center space-y-4 p-7 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-gold)]/35 shadow-xl">
+            <div className="w-12 h-12 mx-auto rounded-full bg-[var(--color-gold-soft)] border border-[var(--color-gold)]/35 flex items-center justify-center text-[var(--color-gold)]">
+              <Lock size={20} />
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-display text-xl font-semibold text-[var(--color-text)]">
+                Capítulo exclusivo para assinantes
+              </p>
+              <p className="text-xs text-[var(--color-text-muted)] leading-relaxed">
+                O acesso a este capítulo é validado nas regras de segurança do servidor. A ativação
+                de planos e pagamentos será liberada em uma etapa futura.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onExit}
+              className="px-4 py-2 rounded-xl border border-[var(--color-border-strong)] text-xs font-medium text-[var(--color-text)] hover:border-[var(--color-primary)] cursor-pointer"
+            >
+              Voltar para a obra
+            </button>
           </div>
         ) : loadError ? (
           <div className="my-auto max-w-md text-center space-y-3 p-6 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)]">

@@ -2,6 +2,8 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
+  documentId,
   getCountFromServer,
   getDoc,
   getDocs,
@@ -9,8 +11,11 @@ import {
   limit,
   orderBy,
   query,
+  QueryConstraint,
+  QueryDocumentSnapshot,
   runTransaction,
   setDoc,
+  startAfter,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -30,6 +35,7 @@ import {
   AuditLogItem,
   Bookmark,
   Chapter,
+  ChapterAccessTier,
   ChapterPage,
   CommentItem,
   PageNote,
@@ -49,6 +55,28 @@ import {
 import { sanitizeText, validateBrazilianPhone, validateUsername } from '../utils/validation';
 
 const nowIso = () => new Date().toISOString();
+
+export type FirestoreCursor = QueryDocumentSnapshot<DocumentData> | null;
+
+export interface FirestorePage<T> {
+  items: T[];
+  lastDoc: FirestoreCursor;
+  hasMore: boolean;
+}
+
+function sliceFirestorePage<T>(
+  docs: QueryDocumentSnapshot<DocumentData>[],
+  pageSize: number,
+): FirestorePage<T> {
+  const safeSize = Math.max(1, Math.min(200, pageSize));
+  const hasMore = docs.length > safeSize;
+  const pageDocs = hasMore ? docs.slice(0, safeSize) : docs;
+  return {
+    items: pageDocs.map((d) => d.data() as T),
+    lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+    hasMore,
+  };
+}
 
 function requireVerifiedAuth() {
   const user = auth.currentUser;
@@ -479,6 +507,22 @@ export const yomiFirestore = {
     }
   },
 
+  async listAccountsPage(pageSize = 50, cursor: FirestoreCursor = null): Promise<FirestorePage<UserAccount>> {
+    const safeSize = Math.max(1, Math.min(200, pageSize));
+    const constraints: QueryConstraint[] = [
+      orderBy('created_at', 'desc'),
+      orderBy(documentId(), 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(safeSize + 1),
+    ];
+    try {
+      const snap = await getDocs(query(collection(db, 'users'), ...constraints));
+      return sliceFirestorePage<UserAccount>(snap.docs, safeSize);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'users');
+    }
+  },
+
   async setUserAccountStatus(
     targetUid: string,
     status: AccountStatus,
@@ -636,6 +680,31 @@ export const yomiFirestore = {
     }
   },
 
+  async listSeriesPage(
+    pageSize = 40,
+    cursor: FirestoreCursor = null,
+    includeUnpublished = false,
+  ): Promise<FirestorePage<Series>> {
+    const safeSize = Math.max(1, Math.min(200, pageSize));
+    const constraints: QueryConstraint[] = [
+      ...(includeUnpublished ? [] : [where('published', '==', true)]),
+      orderBy('updated_at', 'desc'),
+      orderBy(documentId(), 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(safeSize + 1),
+    ];
+    try {
+      const snap = await getDocs(query(collection(db, 'series'), ...constraints));
+      return sliceFirestorePage<Series>(snap.docs, safeSize);
+    } catch (error) {
+      if (!includeUnpublished && isPermissionDenied(error)) {
+        warnPublicReadPending('series');
+        return { items: [], lastDoc: null, hasMore: false };
+      }
+      handleFirestoreError(error, OperationType.LIST, 'series');
+    }
+  },
+
   async upsertSeries(series: Series): Promise<Series> {
     requireVerifiedAuth();
     const ts = nowIso();
@@ -720,6 +789,33 @@ export const yomiFirestore = {
     }
   },
 
+  async listChaptersBySeriesPage(
+    seriesId: string,
+    pageSize = 50,
+    cursor: FirestoreCursor = null,
+    includeDrafts = false,
+  ): Promise<FirestorePage<Chapter>> {
+    const safeSize = Math.max(1, Math.min(200, pageSize));
+    const constraints: QueryConstraint[] = [
+      where('series_id', '==', seriesId),
+      ...(includeDrafts ? [] : [where('published', '==', true)]),
+      orderBy('number', 'asc'),
+      orderBy(documentId(), 'asc'),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(safeSize + 1),
+    ];
+    try {
+      const snap = await getDocs(query(collection(db, 'chapters'), ...constraints));
+      return sliceFirestorePage<Chapter>(snap.docs, safeSize);
+    } catch (error) {
+      if (!includeDrafts && isPermissionDenied(error)) {
+        warnPublicReadPending(`chapters?series_id=${seriesId}`);
+        return { items: [], lastDoc: null, hasMore: false };
+      }
+      handleFirestoreError(error, OperationType.LIST, `chapters?series_id=${seriesId}`);
+    }
+  },
+
   async upsertChapter(chapter: Chapter): Promise<Chapter> {
     requireVerifiedAuth();
     const payload: Chapter = {
@@ -763,6 +859,7 @@ export const yomiFirestore = {
     seriesId: string,
     published: boolean,
     pages: ChapterPage[],
+    accessTier: ChapterAccessTier = 'FREE',
   ): Promise<void> {
     requireVerifiedAuth();
     try {
@@ -770,6 +867,7 @@ export const yomiFirestore = {
         chapter_id: chapterId,
         series_id: seriesId,
         published,
+        access_tier: accessTier,
         pages,
         updated_at: nowIso(),
       });
@@ -969,6 +1067,25 @@ export const yomiFirestore = {
       return snap.docs
         .map((d) => d.data() as CommentItem)
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'comments');
+    }
+  },
+
+  async listCommentsPage(
+    pageSize = 50,
+    cursor: FirestoreCursor = null,
+  ): Promise<FirestorePage<CommentItem>> {
+    const safeSize = Math.max(1, Math.min(200, pageSize));
+    const constraints: QueryConstraint[] = [
+      orderBy('created_at', 'desc'),
+      orderBy(documentId(), 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(safeSize + 1),
+    ];
+    try {
+      const snap = await getDocs(query(collection(db, 'comments'), ...constraints));
+      return sliceFirestorePage<CommentItem>(snap.docs, safeSize);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'comments');
     }
@@ -1242,6 +1359,25 @@ export const yomiFirestore = {
       return snap.docs
         .map((d) => d.data() as AuditLogItem)
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'auditLogs');
+    }
+  },
+
+  async listAuditLogsPage(
+    pageSize = 50,
+    cursor: FirestoreCursor = null,
+  ): Promise<FirestorePage<AuditLogItem>> {
+    const safeSize = Math.max(1, Math.min(200, pageSize));
+    const constraints: QueryConstraint[] = [
+      orderBy('created_at', 'desc'),
+      orderBy(documentId(), 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(safeSize + 1),
+    ];
+    try {
+      const snap = await getDocs(query(collection(db, 'auditLogs'), ...constraints));
+      return sliceFirestorePage<AuditLogItem>(snap.docs, safeSize);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'auditLogs');
     }

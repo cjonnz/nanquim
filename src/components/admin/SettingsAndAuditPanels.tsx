@@ -169,7 +169,7 @@ export const SettingsPanel: React.FC<{
                 setSavingNotice(false);
               }
             }}
-            className="w-full py-2.5 rounded-lg bg-[var(--color-primary)] hover:bg-[#d82462] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+            className="w-full py-2.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
           >
             {savingNotice ? 'Salvando...' : 'Salvar aviso institucional'}
           </button>
