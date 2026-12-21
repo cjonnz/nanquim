@@ -14,7 +14,7 @@ Biblioteca digital editorial (PWA) para leitura de **Mangás, HQs e Manhwas** em
 - **Persistência (`src/services/firebase.ts`, `src/services/yomiFirestore.ts`, `src/services/storage.ts`)**:
   - `firebase.ts` inicializa Auth, Firestore `(default)`, Storage e Analytics (`isSupported()`) a partir de `firebase-applet-config.json`, com `testConnection()` e `handleFirestoreError`.
   - `yomiFirestore.ts` centraliza CRUD tipado, uploads no Storage, auditoria estruturada, contagens agregadas (`getCountFromServer`) e helpers de **paginação determinística por cursor** (`FirestorePage<T>`, `startAfter` + desempate por `documentId()` em `listAccountsPage`, `listSeriesPage`, `listChaptersBySeriesPage`, `listCommentsPage` e `listAuditLogsPage`), mantendo os métodos `list*` legados compatíveis.
-  - `storage.ts` (`yomiStorage`) mantém cache local em memória/`localStorage` e IndexedDB (`yomi_offline_db`) para progresso, favoritos, anotações, marcadores e registros de capítulos offline.
+  - `storage.ts` (`yomiStorage`) mantém cache local em memória/`localStorage` para progresso, favoritos, anotações, marcadores e preferências; executa uma limpeza única dos stores legados de capítulos offline sem remover dados válidos do usuário.
 - **Pipeline de Upload de Capítulos**:
   - **PDF (`src/services/pdfProcessor.ts`)**: `pdfjs-dist` no navegador (até 150 MB / 300 páginas), renderização em `<canvas>`, conversão WebP/JPEG e envio ao Storage.
   - **ZIP/CBZ e lote de imagens (`src/services/chapterUploadPipeline.ts`)**: `jszip`, ordenação natural (`Intl.Collator`), conversão para WebP no navegador (até 180 MB / 300 páginas) e envio ao Storage.
@@ -23,12 +23,12 @@ Biblioteca digital editorial (PWA) para leitura de **Mangás, HQs e Manhwas** em
   - Superfície alternável **Noite / Grafite / Papel**, auto-ocultar barras, zonas de toque laterais, slider de página, menu rápido de capítulos, tela de fim de capítulo (próximo capítulo + comentários), marcadores, anotações privadas e pré-carregamento (`PRELOAD_AHEAD = 3`).
 - **Painel Administrativo OWNER (`#/admin`, `src/components/views/AdminView.tsx`)**:
   - 10 módulos isolados por permissão (`Visão geral`, `Catálogo`, `Capítulos e uploads`, `Moderação`, `Usuários`, `Equipe e permissões`, `Comunidade`, `Configurações`, `Auditoria`, `Saúde do sistema`).
-- **Roteamento & Offline**:
+- **Roteamento & PWA**:
   - Navegação atual via hash (`window.location.hash`, `#/...`), compatível com Firebase Hosting (`firebase.json` já inclui rewrite `** → /index.html`).
   - `vite-plugin-pwa` gera `manifest.webmanifest` e Service Worker com cache de app shell, fontes e imagens `.jpg` locais sob demanda.
 
 ## Limitações Atuais & Plano de Normalização
-1. **Offline de imagens**: `yomiStorage.downloadChapterOffline` hoje persiste apenas metadados/URLs e estimativa fixa (`180 KB × páginas`) no IndexedDB — não armazena blobs binários nem criptografia.
+1. **Sem leitura offline de capítulos**: o aplicativo não oferece download, cache binário de páginas ou leitura offline. O PWA limita o cache ao app shell e assets editoriais locais.
 2. **Normalização futura de `chapterPages/{chapterId}`**: atualmente todas as páginas (até 300) ficam em um único documento. Para evitar o limite de 1 MiB em capítulos densos e preparar controle granular de acesso/assinatura, o schema alvo (Fases 2–4) deve migrar para subcoleção `chapters/{chapterId}/pages/{pageNumber}` com leitura em lote paginada e flag `access_tier` (`FREE` | `SUBSCRIBER`) no capítulo.
 3. **Backend server-side ausente**: `firebase.json` configura apenas `firestore`, `storage` e `hosting`. Integrações de pagamento (Mercado Pago), webhooks idempotentes, concessão segura de entitlements e URLs assinadas exigirão Cloud Functions (plano Blaze) ou runtime próprio (Cloud Run/Node).
 4. **Compatibilidade de nomes legados**: `yomi-comics` (Firebase), `yomiFirestore.ts`, chaves `yomi_*` no navegador e PNGs `public/assets/brand/icons/yomi-icon-*.png` mantêm os nomes históricos por compatibilidade; o conteúdo visual e a interface exibem apenas **NANQUIM**.

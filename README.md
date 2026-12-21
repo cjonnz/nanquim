@@ -151,7 +151,7 @@ O que **já existe** em `firestore.rules` e `storage.rules`:
 O que **AINDA NÃO está implementado** (documentado honestamente antes da evolução de assinaturas):
 - **Paywall/entitlements (regras prontas localmente, deploy pendente)**: as regras de `access_tier` (`FREE`/`SUBSCRIBER`) e `userEntitlements` já existem em `firestore.rules` e `storage.rules`, mas só entram em vigor após `firebase deploy --only firestore:rules,firestore:indexes,storage`. A concessão real de assinaturas ainda depende do backend (Fase 3).
 - **Sem backend / Cloud Functions**: `firebase.json` ainda não possui `functions` nem servidor Express/Cloud Run — não há webhook do **Mercado Pago**, validação server-side de pagamento, geração automática de claims nem URLs assinadas temporárias.
-- **Offline real sem DRM**: `yomiStorage.downloadChapterOffline` (`src/services/storage.ts`) agora baixa e armazena os blobs de imagem reais na **Cache Storage API** (`nanquim-offline-pages-v1`) com medição exata de bytes, limpeza automática em falhas parciais e resolução via `ObjectURL` no leitor quando offline. Ainda **não** há criptografia/DRM — o conteúdo fica acessível no armazenamento local do navegador.
+- **Sem download ou leitura offline de capítulos**: o leitor exige conexão para abrir páginas. A limpeza única remove os stores legados (`yomi_offline_db` e `nanquim-offline-pages-v1`) sem apagar progresso, favoritos, notas, marcadores ou preferências.
 - **Estrutura de páginas em documento único**: `chapterPages/{chapterId}` armazena o array `pages` (até 300 itens) em um único documento Firestore.
 - **Paginação fixa**: consultas em `yomiFirestore.ts` usam `limit(...)` fixos (entre 50 e 200 documentos), sem paginação por cursor.
 - **Roteamento via hash (`#/...`)**: ainda não utiliza History API (`pushState`).
@@ -167,7 +167,7 @@ O que **AINDA NÃO está implementado** (documentado honestamente antes da evolu
 | **Fase 1** | Limpeza de resíduos legados, cache PWA runtime, paginação por cursor + índices, atualização de `package.json` e docs | Concluída (local) | Publicar `firestore.indexes.json` (`firebase deploy --only firestore:indexes`) |
 | **Fase 2** | Schema (`firebase-blueprint.json`), `access_tier` (`FREE`/`SUBSCRIBER`), regras Firestore/Storage de assinaturas & entitlements, subcoleção `chapters/{chapterId}/pages`, helper read-only e testes | Concluída (local) | Publicar regras e índices (`firebase deploy --only firestore:rules,firestore:indexes,storage`) |
 | **Fase 3** | Backend seguro para pagamentos (Mercado Pago), webhooks idempotentes e liberação de acesso | Planejada | Firebase **Blaze** (Functions) ou Cloud Run + credenciais Mercado Pago |
-| **Fase 4** | Offline real com Cache Storage (blobs + tamanho real + limpeza) e controle `access_tier` (`FREE`/`SUBSCRIBER`) no Admin, página da obra e leitor | Concluída (local, sem DRM) | Definição de política de DRM / ativação de planos (Fase 3) |
+| **Fase 4** | Remoção da leitura offline e reforço do controle `access_tier` (`FREE`/`SUBSCRIBER`) no Admin, página da obra e leitor | Concluída (local) | Definição de políticas futuras de entrega segura |
 | **Fases 5–10** | Polimento de UX, catálogo avançado, comunidade, observabilidade, SEO, testes automatizados e deploy | Planejadas | Conforme escopo de cada fase |
 
 ---

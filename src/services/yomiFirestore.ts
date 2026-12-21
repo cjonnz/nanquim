@@ -1071,10 +1071,6 @@ export const yomiFirestore = {
             throw new Error('A resposta deve pertencer à mesma obra e capítulo do comentário original.');
           }
           tx.set(doc(db, 'comments', id), item);
-          tx.update(parentRef, {
-            reply_count: Math.max(0, Number(parentData.reply_count || 0)) + 1,
-            updated_at: timestamp,
-          });
         });
       } else {
         await setDoc(doc(db, 'comments', id), item);
@@ -1150,7 +1146,28 @@ export const yomiFirestore = {
     ];
     try {
       const snap = await getDocs(query(collection(db, 'comments'), ...constraints));
-      return sliceFirestorePage<CommentItem>(snap.docs, safeSize);
+      const page = sliceFirestorePage<CommentItem>(snap.docs, safeSize);
+      if (!parentCommentId) {
+        const withCounts = await Promise.all(
+          page.items.map(async (item) => {
+            if (item.parent_comment_id) return item;
+            try {
+              const countSnap = await getCountFromServer(
+                query(
+                  collection(db, 'comments'),
+                  where('parent_comment_id', '==', item.id),
+                  where('status', '==', 'VISIBLE'),
+                ),
+              );
+              return { ...item, reply_count: countSnap.data().count };
+            } catch {
+              return item;
+            }
+          }),
+        );
+        return { ...page, items: withCounts };
+      }
+      return page;
     } catch (error) {
       if (!params.includeModerated && isPermissionDenied(error)) {
         warnPublicReadPending('comments');
@@ -1291,51 +1308,33 @@ export const yomiFirestore = {
 
   async deleteComment(
     commentId: string,
-    parentCommentId?: string | null,
+    _parentCommentId?: string | null,
   ): Promise<'DELETED' | 'SOFT_DELETED' | 'NOOP'> {
     requireVerifiedAuth();
     try {
       let outcome: 'DELETED' | 'SOFT_DELETED' | 'NOOP' = 'DELETED';
-      if (parentCommentId) {
+      if (_parentCommentId) {
         const commentRef = doc(db, 'comments', commentId);
-        const parentRef = doc(db, 'comments', parentCommentId);
         outcome = await runTransaction(db, async (tx) => {
-          const [commentSnap, parentSnap] = await Promise.all([
-            tx.get(commentRef),
-            tx.get(parentRef),
-          ]);
-          // Idempotent guard: never decrement reply_count if reply no longer exists
+          const commentSnap = await tx.get(commentRef);
           if (!commentSnap.exists()) {
             return 'NOOP' as const;
           }
           tx.delete(commentRef);
-          if (parentSnap.exists() && (parentSnap.data() as CommentItem).status === 'VISIBLE') {
-            const currentCount = Number((parentSnap.data() as CommentItem).reply_count || 0);
-            tx.update(parentRef, {
-              reply_count: Math.max(0, currentCount - 1),
-              updated_at: nowIso(),
-            });
-          }
           return 'DELETED' as const;
         });
       } else {
-        // Soft-delete parent comments that already have replies to prevent orphaned threads
         const commentRef = doc(db, 'comments', commentId);
         outcome = await runTransaction(db, async (tx) => {
           const snap = await tx.get(commentRef);
           if (!snap.exists()) return 'NOOP' as const;
-          const data = snap.data() as CommentItem;
-          if ((data.reply_count || 0) > 0) {
-            tx.update(commentRef, {
-              content: '[Comentário removido]',
-              is_spoiler: false,
-              status: 'DELETED',
-              updated_at: nowIso(),
-            });
-            return 'SOFT_DELETED' as const;
-          }
-          tx.delete(commentRef);
-          return 'DELETED' as const;
+          tx.update(commentRef, {
+            content: '[Comentário removido]',
+            is_spoiler: false,
+            status: 'DELETED',
+            updated_at: nowIso(),
+          });
+          return 'SOFT_DELETED' as const;
         });
       }
       if (outcome !== 'NOOP') {

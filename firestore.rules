@@ -29,8 +29,18 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isActiveAccount() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE';
+    }
+
+    function isActiveVerifiedUser() {
+      return isVerifiedUser() && isActiveAccount();
+    }
+
     function isOwner(userId) {
-      return isVerifiedUser() && request.auth.uid == userId;
+      return isActiveVerifiedUser() && request.auth.uid == userId;
     }
 
     // Exclusive OWNER requires verified email + Firebase Auth Custom Claim (owner == true)
@@ -39,7 +49,11 @@ service cloud.firestore {
       return isVerifiedUser()
         && request.auth.token.owner == true
         && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'jonjoaoneves@gmail.com';
+        && request.auth.token.email.lower() == 'jonjoaoneves@gmail.com'
+        && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE'
+        );
     }
 
     function hasStaffDoc() {
@@ -53,15 +67,18 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isRootOwner() || staffRoleValue() in ['OWNER', 'ADMIN'];
+      return isRootOwner()
+        || (isActiveAccount() && staffRoleValue() in ['OWNER', 'ADMIN']);
     }
 
     function isModerator() {
-      return isRootOwner() || staffRoleValue() in ['OWNER', 'ADMIN', 'MODERATOR'];
+      return isRootOwner()
+        || (isActiveAccount() && staffRoleValue() in ['OWNER', 'ADMIN', 'MODERATOR']);
     }
 
     function canManageCatalog() {
-      return isRootOwner() || staffRoleValue() in ['OWNER', 'ADMIN', 'EDITOR'];
+      return isRootOwner()
+        || (isActiveAccount() && staffRoleValue() in ['OWNER', 'ADMIN', 'EDITOR']);
     }
 
     function isNotOwnerRecord(data) {
@@ -70,7 +87,7 @@ service cloud.firestore {
     }
 
     function hasActiveEntitlement() {
-      return isVerifiedUser()
+      return isActiveVerifiedUser()
         && exists(/databases/$(database)/documents/userEntitlements/$(request.auth.uid))
         && get(/databases/$(database)/documents/userEntitlements/$(request.auth.uid)).data.has_active_subscription == true
         && get(/databases/$(database)/documents/userEntitlements/$(request.auth.uid)).data.status in ['ACTIVE', 'TRIALING']
@@ -557,9 +574,9 @@ service cloud.firestore {
 
       match /pages/{pageId} {
         allow get: if isValidId(chapterId) && isValidId(pageId)
-          && (canManageCatalog() || (isVerifiedUser() && canReadChapterByParent(chapterId)));
+          && (canManageCatalog() || (isActiveVerifiedUser() && canReadChapterByParent(chapterId)));
         allow list: if isValidId(chapterId)
-          && (canManageCatalog() || (isVerifiedUser() && canReadChapterByParent(chapterId)));
+          && (canManageCatalog() || (isActiveVerifiedUser() && canReadChapterByParent(chapterId)));
         allow create, update: if isValidId(chapterId) && isValidId(pageId)
           && canManageCatalog()
           && isValidChapterPageRecord(incoming());
@@ -568,7 +585,7 @@ service cloud.firestore {
     }
 
     match /chapterPages/{chapterId} {
-      allow get: if isValidId(chapterId) && isVerifiedUser() && (
+      allow get: if isValidId(chapterId) && isActiveVerifiedUser() && (
         canManageCatalog()
         || (
           resource.data.published == true
@@ -593,58 +610,58 @@ service cloud.firestore {
     }
 
     match /readingProgress/{progressId} {
-      allow get: if isValidId(progressId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow create: if isValidId(progressId) && isVerifiedUser() && isValidReadingProgress(incoming());
+      allow get: if isValidId(progressId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create: if isValidId(progressId) && isActiveVerifiedUser() && isValidReadingProgress(incoming());
       allow update: if isValidId(progressId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && existing().user_id == request.auth.uid
         && isValidReadingProgress(incoming())
         && incoming().user_id == existing().user_id;
-      allow delete: if isValidId(progressId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow delete: if isValidId(progressId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /bookmarks/{bookmarkId} {
-      allow get: if isValidId(bookmarkId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow create: if isValidId(bookmarkId) && isVerifiedUser() && isValidBookmark(incoming());
+      allow get: if isValidId(bookmarkId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create: if isValidId(bookmarkId) && isActiveVerifiedUser() && isValidBookmark(incoming());
       allow update: if isValidId(bookmarkId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && existing().user_id == request.auth.uid
         && isValidBookmark(incoming())
         && incoming().user_id == existing().user_id;
-      allow delete: if isValidId(bookmarkId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow delete: if isValidId(bookmarkId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /pageNotes/{noteId} {
-      allow get: if isValidId(noteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow create: if isValidId(noteId) && isVerifiedUser() && isValidPageNote(incoming());
+      allow get: if isValidId(noteId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow create: if isValidId(noteId) && isActiveVerifiedUser() && isValidPageNote(incoming());
       allow update: if isValidId(noteId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && existing().user_id == request.auth.uid
         && isValidPageNote(incoming())
         && incoming().user_id == existing().user_id;
-      allow delete: if isValidId(noteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow delete: if isValidId(noteId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /collections/{collectionId} {
-      allow get: if isValidId(collectionId) && (resource.data.is_public == true || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
-      allow list: if resource.data.is_public == true || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
-      allow create: if isValidId(collectionId) && isVerifiedUser() && isValidCollection(incoming());
+      allow get: if isValidId(collectionId) && (resource.data.is_public == true || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid));
+      allow list: if resource.data.is_public == true || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid);
+      allow create: if isValidId(collectionId) && isActiveVerifiedUser() && isValidCollection(incoming());
       allow update: if isValidId(collectionId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && existing().user_id == request.auth.uid
         && isValidCollection(incoming())
         && incoming().user_id == existing().user_id;
-      allow delete: if isValidId(collectionId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow delete: if isValidId(collectionId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
     }
 
     match /comments/{commentId} {
-      allow get: if isValidId(commentId) && (resource.data.status == 'VISIBLE' || isModerator() || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
+      allow get: if isValidId(commentId) && (resource.data.status == 'VISIBLE' || isModerator() || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid));
       allow list: if resource.data.status == 'VISIBLE' || isModerator();
       allow create: if isValidId(commentId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && isValidComment(incoming())
         && incoming().id == commentId
         && incoming().user_id == request.auth.uid
@@ -678,7 +695,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'is_spoiler', 'status', 'updated_at'])
           )
           || (
-            isVerifiedUser()
+            isActiveVerifiedUser()
             && existing().status == 'VISIBLE'
             && incoming().diff(existing()).affectedKeys().hasOnly(['likes_count', 'updated_at'])
             && (
@@ -694,40 +711,30 @@ service cloud.firestore {
               )
             )
           )
-          || (
-            isVerifiedUser()
-            && existing().status == 'VISIBLE'
-            && existing().get('parent_comment_id', null) == null
-            && incoming().diff(existing()).affectedKeys().hasOnly(['reply_count', 'updated_at'])
-            && (
-              incoming().reply_count == existing().get('reply_count', 0) + 1
-              || incoming().reply_count == existing().get('reply_count', 0) - 1
-            )
-          )
         );
-      allow delete: if isValidId(commentId) && (isModerator() || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
+      allow delete: if isValidId(commentId) && (isModerator() || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid));
     }
 
     match /commentLikes/{likeId} {
-      allow get: if isValidId(likeId) && isVerifiedUser() && (resource == null || resource.data.user_id == request.auth.uid);
-      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow get: if isValidId(likeId) && isActiveVerifiedUser() && (resource == null || resource.data.user_id == request.auth.uid);
+      allow list: if isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow create: if isValidId(likeId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && incoming().keys().hasAll(['comment_id', 'user_id', 'created_at'])
         && incoming().keys().hasOnly(['comment_id', 'user_id', 'created_at'])
         && incoming().user_id == request.auth.uid
         && likeId == incoming().comment_id + '_' + request.auth.uid
         && exists(/databases/$(database)/documents/comments/$(incoming().comment_id))
         && get(/databases/$(database)/documents/comments/$(incoming().comment_id)).data.status == 'VISIBLE';
-      allow delete: if isValidId(likeId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow delete: if isValidId(likeId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow update: if false;
     }
 
     match /reports/{reportId} {
-      allow get: if isValidId(reportId) && (isModerator() || (isVerifiedUser() && resource.data.reporter_id == request.auth.uid));
+      allow get: if isValidId(reportId) && (isModerator() || (isActiveVerifiedUser() && resource.data.reporter_id == request.auth.uid));
       allow list: if isModerator();
       allow create: if isValidId(reportId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && isValidReport(incoming())
         && incoming().reporter_id == request.auth.uid
         && incoming().status == 'OPEN';
@@ -747,13 +754,13 @@ service cloud.firestore {
       allow get: if isValidId(suggestionId);
       allow list: if true;
       allow create: if isValidId(suggestionId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && isValidSuggestion(incoming())
         && incoming().user_id == request.auth.uid
         && incoming().status == 'PENDENTE'
         && incoming().votes_count == 1;
       allow update: if isValidId(suggestionId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && isValidSuggestion(incoming())
         && (
           (
@@ -780,24 +787,24 @@ service cloud.firestore {
     }
 
     match /suggestionVotes/{voteId} {
-      allow get: if isValidId(voteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
-      allow list: if isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow get: if isValidId(voteId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow list: if isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow create: if isValidId(voteId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && incoming().keys().hasAll(['suggestion_id', 'user_id', 'created_at'])
         && incoming().keys().hasOnly(['suggestion_id', 'user_id', 'created_at'])
         && incoming().user_id == request.auth.uid
         && voteId == incoming().suggestion_id + '_' + request.auth.uid
         && exists(/databases/$(database)/documents/suggestions/$(incoming().suggestion_id));
-      allow delete: if isValidId(voteId) && isVerifiedUser() && resource.data.user_id == request.auth.uid;
+      allow delete: if isValidId(voteId) && isActiveVerifiedUser() && resource.data.user_id == request.auth.uid;
       allow update: if false;
     }
 
     match /ratings/{ratingId} {
-      allow get: if isValidId(ratingId) && isVerifiedUser() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow get: if isValidId(ratingId) && isActiveVerifiedUser() && (resource.data.user_id == request.auth.uid || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isValidId(ratingId)
-        && isVerifiedUser()
+        && isActiveVerifiedUser()
         && incoming().keys().hasAll(['series_id', 'user_id', 'score', 'updated_at'])
         && incoming().keys().hasOnly(['series_id', 'user_id', 'score', 'updated_at'])
         && incoming().user_id == request.auth.uid
@@ -863,8 +870,8 @@ service cloud.firestore {
     }
 
     match /subscriptions/{subscriptionId} {
-      allow get: if isValidId(subscriptionId) && (isAdmin() || (isVerifiedUser() && resource.data.user_id == request.auth.uid));
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
+      allow get: if isValidId(subscriptionId) && (isAdmin() || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid));
+      allow list: if isAdmin() || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid);
       allow create, update, delete: if false;
     }
 

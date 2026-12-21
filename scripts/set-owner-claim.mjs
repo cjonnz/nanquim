@@ -16,13 +16,48 @@
  */
 
 const ALLOWED_OWNER_EMAIL = 'jonjoaoneves@gmail.com';
-const EXPECTED_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'yomi-comics';
+const EXPECTED_PROJECT_ID = 'yomi-comics';
+const configuredProjectId = process.env.FIREBASE_PROJECT_ID;
+if (configuredProjectId && configuredProjectId !== EXPECTED_PROJECT_ID) {
+  console.error(`Erro: projeto inesperado "${configuredProjectId}". Este script aceita somente "${EXPECTED_PROJECT_ID}".`);
+  process.exit(1);
+}
+if (process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+  console.error('Erro: recusando execução com Firebase Auth Emulator. Use o projeto yomi-comics real explicitamente.');
+  process.exit(1);
+}
 const shouldApply = process.argv.includes('--apply');
 const shouldRevoke = process.argv.includes('--revoke');
 
 async function main() {
   if (shouldApply && shouldRevoke) {
     console.error('Erro: use apenas --apply ou --revoke, nunca ambos.');
+    process.exit(1);
+  }
+
+  const credentialPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (credentialPath) {
+    try {
+      const { readFileSync } = await import('node:fs');
+      const credential = JSON.parse(readFileSync(credentialPath, 'utf8'));
+      if (typeof credential.project_id !== 'string' || credential.project_id !== EXPECTED_PROJECT_ID) {
+        console.error(`Erro: credencial de projeto inválida. Use uma credencial exclusiva de "${EXPECTED_PROJECT_ID}".`);
+        process.exit(1);
+      }
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        console.error('Erro: GOOGLE_APPLICATION_CREDENTIALS não contém um JSON de credencial válido.');
+      } else if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+        console.error(`Erro: credencial não encontrada em GOOGLE_APPLICATION_CREDENTIALS: ${credentialPath}`);
+      } else {
+        console.error('Erro: não foi possível validar a credencial informada.');
+      }
+      process.exit(1);
+    }
+  }
+
+  if (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== EXPECTED_PROJECT_ID) {
+    console.error(`Erro: GCLOUD_PROJECT aponta para "${process.env.GCLOUD_PROJECT}", não para "${EXPECTED_PROJECT_ID}".`);
     process.exit(1);
   }
 

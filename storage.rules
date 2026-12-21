@@ -6,25 +6,35 @@ service firebase.storage {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    function isActiveAccount() {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE';
+    }
+
     // Exclusive OWNER requires verified email + Firebase Auth Custom Claim (owner == true)
     // assigned strictly via trusted Firebase Admin SDK environment.
     function isRootOwner() {
       return isSignedIn()
         && request.auth.token.owner == true
         && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'jonjoaoneves@gmail.com';
+        && request.auth.token.email.lower() == 'jonjoaoneves@gmail.com'
+        && (
+          !firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+          || firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE'
+        );
     }
 
     function hasStaffRole(allowedRoles) {
       return isRootOwner() || (
-        isSignedIn()
+        isActiveAccount()
         && firestore.exists(/databases/(default)/documents/staffRoles/$(request.auth.uid))
         && firestore.get(/databases/(default)/documents/staffRoles/$(request.auth.uid)).data.role in allowedRoles
       );
     }
 
     function hasActiveEntitlement() {
-      return isSignedIn()
+      return isActiveAccount()
         && firestore.exists(/databases/(default)/documents/userEntitlements/$(request.auth.uid))
         && firestore.get(/databases/(default)/documents/userEntitlements/$(request.auth.uid)).data.has_active_subscription == true
         && firestore.get(/databases/(default)/documents/userEntitlements/$(request.auth.uid)).data.status in ['ACTIVE', 'TRIALING']
@@ -51,21 +61,23 @@ service firebase.storage {
     match /users/{userId}/avatar/{fileName} {
       allow read: if true;
       allow write: if isSignedIn()
+        && isActiveAccount()
         && request.auth.uid == userId
         && request.resource != null
         && request.resource.size <= 5 * 1024 * 1024
         && request.resource.contentType.matches('image/(png|jpeg|webp)');
-      allow delete: if isSignedIn() && (request.auth.uid == userId || hasStaffRole(['OWNER', 'ADMIN']));
+      allow delete: if isActiveAccount() && (request.auth.uid == userId || hasStaffRole(['OWNER', 'ADMIN']));
     }
 
     match /users/{userId}/banner/{fileName} {
       allow read: if true;
       allow write: if isSignedIn()
+        && isActiveAccount()
         && request.auth.uid == userId
         && request.resource != null
         && request.resource.size <= 8 * 1024 * 1024
         && request.resource.contentType.matches('image/(png|jpeg|webp)');
-      allow delete: if isSignedIn() && (request.auth.uid == userId || hasStaffRole(['OWNER', 'ADMIN']));
+      allow delete: if isActiveAccount() && (request.auth.uid == userId || hasStaffRole(['OWNER', 'ADMIN']));
     }
 
     match /series/{seriesId}/covers/{fileName} {
@@ -80,7 +92,7 @@ service firebase.storage {
     match /series/{seriesId}/chapters/{chapterId}/pages/{fileName} {
       // Published FREE chapters are readable by verified users; SUBSCRIBER chapters require active server entitlement.
       // Catalog staff (OWNER/ADMIN/EDITOR) can always read for review.
-      allow read: if isSignedIn() && (
+      allow read: if isActiveAccount() && (
         hasStaffRole(['OWNER', 'ADMIN', 'EDITOR'])
         || (isChapterInSeries(seriesId, chapterId) && isChapterPublished(chapterId) && isChapterAccessAllowed(chapterId))
       );
