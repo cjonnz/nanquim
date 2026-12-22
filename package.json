@@ -10,7 +10,8 @@
     "lint": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules",
     "test:rules": "tsx firestore.rules.test.ts",
-    "test:rules:emulator": "firebase emulators:exec --project yomi-comics --only firestore,storage \"tsx firestore.rules.behavior.test.ts\""
+    "test:rules:emulator": "firebase emulators:exec --project yomi-comics --only firestore,storage \"tsx firestore.rules.behavior.test.ts\"",
+    "audit:compat": "node scripts/audit-firestore-compatibility.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

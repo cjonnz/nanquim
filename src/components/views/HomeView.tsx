@@ -45,7 +45,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenAuthModal,
   adSenseReady = false,
 }) => {
-  const { user, isVisitor, isStaff, canManageCatalog, isOwnerEmailMatch } = useAuth();
+  const { user, isVisitor, isStaff, canManageCatalog } = useAuth();
   const { theme } = useTheme();
   const canReadDrafts = isStaff && canManageCatalog;
   const prefersReduced = useReducedMotion();
@@ -127,7 +127,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       .slice(0, 12);
   }, [publishedSeries]);
 
-  const canOpenAdmin = Boolean(onNavigateAdmin && (isStaff || isOwnerEmailMatch));
+  const canOpenAdmin = Boolean(onNavigateAdmin && isStaff);
   const isLight = theme === 'light';
 
   return (

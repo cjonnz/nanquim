@@ -121,7 +121,7 @@ service cloud.firestore {
     // =========================================================================
     function isValidUserAccount(data) {
       return data.keys().hasAll([
-          'id', 'uid', 'username', 'first_name', 'last_name', 'full_name',
+          'uid', 'username', 'first_name', 'last_name', 'full_name',
           'email', 'phone', 'role', 'status', 'created_at'
         ])
         && data.keys().hasOnly([
@@ -130,7 +130,7 @@ service cloud.firestore {
           'status_reason', 'reading_time_minutes', 'chapters_read_count',
           'created_at', 'updated_at'
         ])
-        && data.id is string && data.id == data.uid
+        && (!('id' in data) || (data.id is string && data.id == data.uid))
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.username is string && data.username.matches('^[a-z0-9_]{3,24}$')
         && data.first_name is string && data.first_name.size() >= 1 && data.first_name.size() <= 60
@@ -449,6 +449,8 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if canCreateOwnProfile(userId)
         && isValidUserAccount(incoming())
+        && ('id' in incoming())
+        && incoming().id == incoming().uid
         && incoming().status == 'ACTIVE'
         && (
           (isRootOwner() && incoming().role == 'OWNER')
@@ -471,6 +473,7 @@ service cloud.firestore {
         );
       allow update: if isValidId(userId)
         && isValidUserAccount(incoming())
+        && (!('id' in existing()) || incoming().id == existing().id)
         && incoming().uid == existing().uid
         && incoming().username == existing().username
         && incoming().email == existing().email
@@ -494,13 +497,19 @@ service cloud.firestore {
             isRootOwner()
             && isNotOwnerRecord(existing())
             && incoming().role in ['ADMIN', 'MODERATOR', 'EDITOR', 'READER']
-            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'status_reason', 'updated_at'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'status_reason', 'avatar_url', 'banner_url', 'bio', 'updated_at'])
+            && (!('avatar_url' in incoming().diff(existing()).affectedKeys()) || incoming().avatar_url == '')
+            && (!('banner_url' in incoming().diff(existing()).affectedKeys()) || incoming().banner_url == '')
+            && (!('bio' in incoming().diff(existing()).affectedKeys()) || incoming().bio == '')
           )
           || (
             isAdmin()
             && isNotOwnerRecord(existing())
             && incoming().role == existing().role
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'status_reason', 'updated_at'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'status_reason', 'avatar_url', 'banner_url', 'bio', 'updated_at'])
+            && (!('avatar_url' in incoming().diff(existing()).affectedKeys()) || incoming().avatar_url == '')
+            && (!('banner_url' in incoming().diff(existing()).affectedKeys()) || incoming().banner_url == '')
+            && (!('bio' in incoming().diff(existing()).affectedKeys()) || incoming().bio == '')
           )
         );
       allow delete: if false;
@@ -679,8 +688,15 @@ service cloud.firestore {
     }
 
     match /comments/{commentId} {
-      allow get: if isValidId(commentId) && (resource.data.status == 'VISIBLE' || isModerator() || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid));
-      allow list: if resource.data.status == 'VISIBLE' || isModerator();
+      allow get: if isValidId(commentId) && (
+        resource.data.status == 'VISIBLE'
+        || (resource.data.status == 'DELETED' && resource.data.parent_comment_id == null)
+        || isModerator()
+        || (isActiveVerifiedUser() && resource.data.user_id == request.auth.uid)
+      );
+      allow list: if resource.data.status == 'VISIBLE'
+        || (resource.data.status == 'DELETED' && resource.data.parent_comment_id == null)
+        || isModerator();
       allow create: if isValidId(commentId)
         && isActiveVerifiedUser()
         && isValidComment(incoming())
@@ -706,14 +722,29 @@ service cloud.firestore {
           (
             isModerator()
             && incoming().user_id == existing().user_id
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'is_spoiler', 'moderation_note', 'updated_at'])
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'is_spoiler', 'moderation_note', 'updated_at'])
+              || (
+                incoming().status == 'DELETED'
+                && incoming().content == '[Comentário removido]'
+                && incoming().is_spoiler == false
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'content', 'is_spoiler', 'moderation_note', 'updated_at'])
+              )
+            )
           )
           || (
             isOwner(existing().user_id)
             && existing().status == 'VISIBLE'
             && incoming().user_id == existing().user_id
-            && incoming().status in ['VISIBLE', 'DELETED']
             && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'is_spoiler', 'status', 'updated_at'])
+            && (
+              incoming().status == 'VISIBLE'
+              || (
+                incoming().status == 'DELETED'
+                && incoming().content == '[Comentário removido]'
+                && incoming().is_spoiler == false
+              )
+            )
           )
           || (
             isActiveVerifiedUser()

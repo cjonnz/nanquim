@@ -11,9 +11,15 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   notice?: string | null;
+  allowNewRegistrations?: boolean;
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, notice }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({
+  isOpen,
+  onClose,
+  notice,
+  allowNewRegistrations = true,
+}) => {
   const { user, needsRegistration, isVisitor, signInWithGoogle, completeRegistration, signOut } = useAuth();
 
   const [firstName, setFirstName] = useState('');
@@ -172,6 +178,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, notice })
           {notice && (
             <div className="p-3 rounded-xl bg-[var(--color-manhwa)]/20 border border-[var(--color-manhwa)]/40 text-xs text-[#E4D1FF]">
               {notice}
+            </div>
+          )}
+
+          {!allowNewRegistrations && needsRegistration && (
+            <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs text-amber-200 flex items-start gap-2">
+              <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-400" />
+              <span>
+                Novos cadastros de leitores estão temporariamente pausados pela administração. Se você possui um convite editorial ativo, ainda pode concluir seu registro abaixo.
+              </span>
             </div>
           )}
 

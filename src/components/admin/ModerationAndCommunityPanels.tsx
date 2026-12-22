@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
+  ExternalLink,
   Eye,
   EyeOff,
   Flag,
@@ -21,6 +22,8 @@ export const ModerationPanel: React.FC<{
 }> = ({ reports, suggestions, onReload }) => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | ReportItem['status']>('OPEN');
   const [typeFilter, setTypeFilter] = useState<'ALL' | ReportItem['target_type']>('ALL');
+  const [sugStatusFilter, setSugStatusFilter] = useState<'ALL' | SuggestionItem['status']>('ALL');
+  const [sugCategoryFilter, setSugCategoryFilter] = useState<'ALL' | SuggestionItem['category']>('ALL');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [adminResponses, setAdminResponses] = useState<Record<string, string>>({});
 
@@ -32,6 +35,16 @@ export const ModerationPanel: React.FC<{
         return true;
       }),
     [reports, statusFilter, typeFilter],
+  );
+
+  const filteredSuggestions = useMemo(
+    () =>
+      suggestions.filter((s) => {
+        if (sugStatusFilter !== 'ALL' && s.status !== sugStatusFilter) return false;
+        if (sugCategoryFilter !== 'ALL' && s.category !== sugCategoryFilter) return false;
+        return true;
+      }),
+    [suggestions, sugStatusFilter, sugCategoryFilter],
   );
 
   return (
@@ -103,8 +116,26 @@ export const ModerationPanel: React.FC<{
                     />
                   </div>
                   <p className="text-[var(--color-text)] leading-relaxed">{rep.reason}</p>
-                  <div className="font-mono text-[10px] text-[var(--color-text-muted)]">
-                    Alvo: {rep.target_id} · {new Date(rep.created_at).toLocaleString('pt-BR')}
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[var(--color-text-muted)]">
+                    <span>
+                      Alvo: {rep.target_id} · {new Date(rep.created_at).toLocaleString('pt-BR')}
+                    </span>
+                    {(rep.target_type === 'SERIES' || rep.target_type === 'CHAPTER' || rep.series_id) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sid = rep.series_id || (rep.target_type === 'SERIES' ? rep.target_id : '');
+                          if (!sid) return;
+                          window.location.hash =
+                            rep.target_type === 'CHAPTER'
+                              ? `#/reader/${encodeURIComponent(sid)}/${encodeURIComponent(rep.target_id)}`
+                              : `#/series/${encodeURIComponent(sid)}`;
+                        }}
+                        className="inline-flex items-center gap-1 text-[var(--color-gold)] hover:underline cursor-pointer"
+                      >
+                        <ExternalLink size={11} /> Abrir conteúdo
+                      </button>
+                    )}
                   </div>
 
                   {rep.resolution_note && (
@@ -180,29 +211,58 @@ export const ModerationPanel: React.FC<{
         </div>
 
         <div className="xl:col-span-5 space-y-4">
-          <h3 className="font-display text-lg font-semibold text-[var(--color-text)]">
-            Sugestões da comunidade ({suggestions.length})
-          </h3>
-          {suggestions.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-display text-lg font-semibold text-[var(--color-text)]">
+              Sugestões ({filteredSuggestions.length})
+            </h3>
+            <div className="flex gap-1.5">
+              <select
+                value={sugCategoryFilter}
+                onChange={(e) => setSugCategoryFilter(e.target.value as 'ALL' | SuggestionItem['category'])}
+                className="text-xs px-2 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-[var(--color-text)]"
+              >
+                <option value="ALL">Todas categorias</option>
+                <option value="OBRA">Obra</option>
+                <option value="RECURSO">Recurso</option>
+                <option value="CORRECAO">Correção</option>
+              </select>
+              <select
+                value={sugStatusFilter}
+                onChange={(e) => setSugStatusFilter(e.target.value as 'ALL' | SuggestionItem['status'])}
+                className="text-xs px-2 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-[var(--color-text)]"
+              >
+                <option value="ALL">Todos status</option>
+                <option value="PENDENTE">Pendente</option>
+                <option value="EM_ANALISE">Em análise</option>
+                <option value="APROVADA">Aprovada</option>
+                <option value="IMPLEMENTADA">Implementada</option>
+                <option value="RECUSADA">Recusada</option>
+              </select>
+            </div>
+          </div>
+          {filteredSuggestions.length === 0 ? (
             <EmptyState
-              title="Nenhuma sugestão"
+              title="Nenhuma sugestão neste filtro"
               description="Pedidos de obras e melhorias enviados por leitores aparecerão aqui."
               icon={<Flag size={18} />}
             />
           ) : (
             <div className="space-y-3">
-              {suggestions.map((sug) => (
+              {filteredSuggestions.map((sug) => (
                 <div
                   key={sug.id}
                   className="p-4 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] space-y-2.5 text-xs"
                 >
-                  <div className="flex justify-between font-mono text-[11px]">
-                    <span className="text-[var(--color-text-muted)]">
-                      @{sug.username} · {sug.votes_count} voto(s)
+                  <div className="flex justify-between items-center gap-2 font-mono text-[11px]">
+                    <span className="text-[var(--color-text-muted)] truncate">
+                      @{sug.username} · {sug.category} · {sug.votes_count} voto(s)
                     </span>
                     <StatusLabel label={sug.status} variant="accent" />
                   </div>
                   <div className="font-semibold text-[var(--color-text)]">{sug.title}</div>
+                  {sug.description && (
+                    <p className="text-[11px] text-[var(--color-text-muted)] line-clamp-2">{sug.description}</p>
+                  )}
                   <input
                     type="text"
                     value={adminResponses[sug.id] ?? sug.admin_response ?? ''}
@@ -212,32 +272,42 @@ export const ModerationPanel: React.FC<{
                     placeholder="Resposta oficial..."
                     className="w-full px-3 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)]"
                   />
-                  <div className="flex gap-1.5 flex-wrap">
-                    {(['EM_ANALISE', 'APROVADA', 'IMPLEMENTADA', 'RECUSADA'] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={async () => {
-                          await yomiFirestore.updateSuggestionAdmin(
-                            sug.id,
-                            st,
-                            adminResponses[sug.id] ?? sug.admin_response,
-                          );
-                          await yomiFirestore.appendAuditLog({
-                            action: 'SUGGESTION_STATUS_UPDATE',
-                            targetType: 'SUGGESTION',
-                            targetId: sug.id,
-                            result: 'SUCCESS',
-                            details: `Sugestão "${sug.title}" marcada como ${st}`,
-                          });
-                          await onReload();
-                          toast.success(`Sugestão marcada como ${st}.`);
-                        }}
-                        className="px-2.5 py-1 rounded-md border border-[var(--color-border-strong)] hover:border-[var(--color-primary)] text-[11px] cursor-pointer"
-                      >
-                        {st}
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex gap-1.5 flex-wrap">
+                      {(['EM_ANALISE', 'APROVADA', 'IMPLEMENTADA', 'RECUSADA'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={async () => {
+                            await yomiFirestore.updateSuggestionAdmin(
+                              sug.id,
+                              st,
+                              adminResponses[sug.id] ?? sug.admin_response,
+                            );
+                            await yomiFirestore.appendAuditLog({
+                              action: 'SUGGESTION_STATUS_UPDATE',
+                              targetType: 'SUGGESTION',
+                              targetId: sug.id,
+                              result: 'SUCCESS',
+                              details: `Sugestão "${sug.title}" marcada como ${st}`,
+                            });
+                            await onReload();
+                            toast.success(`Sugestão marcada como ${st}.`);
+                          }}
+                          className="px-2.5 py-1 rounded-md border border-[var(--color-border-strong)] hover:border-[var(--color-primary)] text-[11px] cursor-pointer"
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+                    <DeleteButton
+                      label="Excluir"
+                      onConfirm={async () => {
+                        await yomiFirestore.deleteSuggestion(sug.id);
+                        await onReload();
+                        toast.success('Sugestão removida.');
+                      }}
+                    />
                   </div>
                 </div>
               ))}
@@ -278,7 +348,8 @@ export const CommunityPanel: React.FC<{
   const repeatOffenders = useMemo(() => {
     const map = new Map<string, { username: string; count: number }>();
     for (const c of comments) {
-      if (c.status === 'HIDDEN' || c.status === 'DELETED') {
+      // Only moderated/hidden comments count as occurrences; self-deleted comments do not penalize authors.
+      if (c.status === 'HIDDEN') {
         const entry = map.get(c.user_id) || { username: c.username, count: 0 };
         entry.count += 1;
         map.set(c.user_id, entry);
@@ -362,7 +433,24 @@ export const CommunityPanel: React.FC<{
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-semibold text-[var(--color-text)]">@{c.username}</span>
-                  <span className="font-mono text-[10px] text-[var(--color-text-muted)]">{c.series_id}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.hash = c.chapter_id
+                        ? `#/reader/${encodeURIComponent(c.series_id)}/${encodeURIComponent(c.chapter_id)}`
+                        : `#/series/${encodeURIComponent(c.series_id)}`;
+                    }}
+                    className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--color-gold)] hover:underline cursor-pointer"
+                  >
+                    <ExternalLink size={10} />
+                    {c.series_id}
+                    {c.chapter_id ? ` / ${c.chapter_id}` : ''}
+                  </button>
+                  {c.parent_comment_id && (
+                    <span className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                      ↳ em resposta a {c.parent_comment_id}
+                    </span>
+                  )}
                   {c.is_spoiler && <StatusLabel label="SPOILER" variant="warn" />}
                   <StatusLabel
                     label={c.status}

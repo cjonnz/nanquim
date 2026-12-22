@@ -17,6 +17,7 @@ import { CommentItem } from '../../types';
 import { FirestoreCursor, yomiFirestore } from '../../services/yomiFirestore';
 import { isShowcaseId } from '../../data/showcaseCatalog';
 import { useAuth } from '../../hooks/useAuth';
+import { useAppSettings } from '../../hooks/useAppSettings';
 import { containsProfanity } from '../../data/profanity';
 import { toast } from '../ui/toaster';
 
@@ -94,6 +95,8 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
   onRequireAuth,
 }) => {
   const { user, profile, isVisitor, canModerate } = useAuth();
+  const { settings: appSettings } = useAppSettings();
+  const commentsEnabled = appSettings.comments_enabled !== false;
   const isDemo = isShowcaseId(seriesId) || (chapterId ? isShowcaseId(chapterId) : false);
   const normalizedChapterId = chapterId || null;
 
@@ -271,6 +274,10 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!commentsEnabled) {
+      toast.info('Novos comentários estão temporariamente pausados pela moderação.');
+      return;
+    }
     if (!ensureAuthenticated('Entre com sua conta Google para comentar.')) return;
     const content = text.trim();
     if (!content) return;
@@ -359,6 +366,10 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
   };
 
   const handleSubmitReply = async (parentId: string) => {
+    if (!commentsEnabled) {
+      toast.info('Novas respostas estão temporariamente pausadas pela moderação.');
+      return;
+    }
     if (!ensureAuthenticated('Entre com sua conta Google para responder.')) return;
     const content = replyText.trim();
     if (!content) return;
@@ -699,34 +710,43 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
         }`}
       >
         <div className="flex items-start gap-3">
-          {cmt.user_avatar ? (
-            <img
-              src={cmt.user_avatar}
-              alt={cmt.username}
-              referrerPolicy="no-referrer"
-              className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
-            />
+          {!isDeleted || canModerate ? (
+            cmt.user_avatar ? (
+              <img
+                src={cmt.user_avatar}
+                alt={cmt.username}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
+              />
+            ) : (
+              <div className="w-7 h-7 rounded-full bg-[var(--color-surface-soft)] border border-[var(--color-border)] flex items-center justify-center font-mono text-[11px] font-semibold text-[var(--color-text)] shrink-0 mt-0.5">
+                {cmt.username[0]?.toUpperCase() || 'N'}
+              </div>
+            )
           ) : (
-            <div className="w-7 h-7 rounded-full bg-[var(--color-surface-soft)] border border-[var(--color-border)] flex items-center justify-center font-mono text-[11px] font-semibold text-[var(--color-text)] shrink-0 mt-0.5">
-              {cmt.username[0]?.toUpperCase() || 'N'}
+            <div
+              aria-hidden="true"
+              className="w-7 h-7 rounded-full bg-[var(--color-surface-soft)] border border-[var(--color-border)] flex items-center justify-center font-mono text-[11px] text-[var(--color-text-muted)] shrink-0 mt-0.5"
+            >
+              —
             </div>
           )}
 
           <div className="flex-1 min-w-0 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="text-xs font-mono font-semibold text-[var(--color-text)] truncate">
-                  @{cmt.username}
+                <span className={`text-xs font-mono truncate ${isDeleted && !canModerate ? 'text-[var(--color-text-muted)]' : 'font-semibold text-[var(--color-text)]'}`}>
+                  {isDeleted && !canModerate ? 'Autor removido' : `@${cmt.username}`}
                 </span>
                 <span className="text-[11px] font-mono text-[var(--color-text-muted)]">
                   {formatRelativeDate(cmt.created_at)}
                 </span>
-                {cmt.updated_at && cmt.updated_at !== cmt.created_at && (
+                {!isDeleted && cmt.updated_at && cmt.updated_at !== cmt.created_at && (
                   <span className="text-[10px] font-mono text-[var(--color-text-muted)]">
                     editado
                   </span>
                 )}
-                {cmt.status !== 'VISIBLE' && (
+                {cmt.status !== 'VISIBLE' && (!isDeleted || canModerate) && (
                   <span className="text-[10px] font-mono uppercase tracking-wider text-amber-500">
                     {cmt.status}
                   </span>
@@ -902,7 +922,7 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
                 </button>
               )}
 
-              {!isReply && cmt.status === 'VISIBLE' && (
+              {!isReply && cmt.status === 'VISIBLE' && commentsEnabled && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1025,6 +1045,7 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
         </div>
       </div>
 
+      {commentsEnabled ? (
       <form onSubmit={handleSubmit} className="space-y-3 pb-5 border-b border-[var(--color-border)]">
         <textarea
           rows={inDrawer ? 2 : 3}
@@ -1066,6 +1087,11 @@ export const ChapterCommentsSection: React.FC<ChapterCommentsSectionProps> = ({
           </button>
         </div>
       </form>
+      ) : (
+        <div className="p-4 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-xs text-[var(--color-text-muted)]">
+          Os comentários e respostas estão temporariamente pausados pela equipe editorial. As discussões anteriores continuam visíveis abaixo.
+        </div>
+      )}
 
       {loading ? (
         <div className="py-8 text-xs font-mono text-[var(--color-text-muted)]">

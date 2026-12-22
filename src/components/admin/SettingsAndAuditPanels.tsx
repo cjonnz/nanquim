@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { FileText, Lock, Search, Settings } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Download, FileText, Lock, Search, Settings } from 'lucide-react';
 import { AppSettings, AuditLogItem } from '../../types';
 import { yomiFirestore } from '../../services/yomiFirestore';
 import { toast } from '../ui/toaster';
@@ -12,6 +12,10 @@ export const SettingsPanel: React.FC<{
 }> = ({ appSettings, isOwner, onUpdated }) => {
   const [noticeDraft, setNoticeDraft] = useState(appSettings?.institutional_notice || '');
   const [savingNotice, setSavingNotice] = useState(false);
+
+  useEffect(() => {
+    setNoticeDraft(appSettings?.institutional_notice || '');
+  }, [appSettings?.institutional_notice]);
   const [pendingCritical, setPendingCritical] = useState<{
     key: 'maintenance_mode' | 'allow_new_registrations';
     label: string;
@@ -202,9 +206,29 @@ export const SettingsPanel: React.FC<{
   );
 };
 
+function downloadTextFile(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? '');
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
 export const AuditPanel: React.FC<{
   logs: AuditLogItem[];
-}> = ({ logs }) => {
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
+}> = ({ logs, hasMore = false, loadingMore = false, onLoadMore }) => {
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
   const [targetFilter, setTargetFilter] = useState('ALL');
@@ -241,12 +265,48 @@ export const AuditPanel: React.FC<{
     });
   }, [logs, search, actionFilter, targetFilter, resultFilter, dateFrom, dateTo]);
 
+  const handleExportCsv = () => {
+    const header = ['id', 'created_at', 'action', 'target_type', 'target_id', 'result', 'actor_email', 'actor_role', 'details'];
+    const rows = filtered.map((l) =>
+      [l.id, l.created_at, l.action, l.target_type, l.target_id, l.result || 'SUCCESS', l.actor_email, l.actor_role, l.details]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+    downloadTextFile(`nanquim-auditoria-${new Date().toISOString().slice(0, 10)}.csv`, [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+    toast.success(`${filtered.length} registro(s) exportados em CSV.`);
+  };
+
+  const handleExportJson = () => {
+    downloadTextFile(`nanquim-auditoria-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(filtered, null, 2), 'application/json;charset=utf-8;');
+    toast.success(`${filtered.length} registro(s) exportados em JSON.`);
+  };
+
   return (
     <div className="space-y-6">
-      <AdminSectionHeader
-        title="Auditoria"
-        subtitle="Trilha imutável (append-only) de ações administrativas. Não armazena tokens, senhas ou segredos."
-      />
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <AdminSectionHeader
+          title="Auditoria"
+          subtitle="Trilha imutável (append-only) de ações administrativas. Não armazena tokens, senhas ou segredos."
+        />
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExportCsv}
+            className="px-3 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-primary)] text-xs text-[var(--color-text)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+          >
+            <Download size={13} /> CSV
+          </button>
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExportJson}
+            className="px-3 py-1.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-primary)] text-xs text-[var(--color-text)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+          >
+            <Download size={13} /> JSON
+          </button>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
         <div className="relative lg:col-span-2">
@@ -339,6 +399,19 @@ export const AuditPanel: React.FC<{
               </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMore && onLoadMore && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+            className="px-4 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-primary)] text-xs font-mono text-[var(--color-text)] cursor-pointer disabled:opacity-50"
+          >
+            {loadingMore ? 'Carregando...' : 'Carregar mais registros'}
+          </button>
         </div>
       )}
     </div>

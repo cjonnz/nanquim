@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Crown, Search, UserCog, Users } from 'lucide-react';
+import { Crown, Eye, Search, UserCog, Users, X } from 'lucide-react';
 import {
   AccountStatus,
   StaffInvite,
@@ -8,7 +8,7 @@ import {
   UserAccount,
   UserRole,
 } from '../../types';
-import { isOwnerEmail, yomiFirestore } from '../../services/yomiFirestore';
+import { yomiFirestore } from '../../services/yomiFirestore';
 import { DeleteButton } from '../ui/DeleteButton';
 import { toast } from '../ui/toaster';
 import {
@@ -22,7 +22,10 @@ import {
 export const UsersPanel: React.FC<{
   accounts: UserAccount[];
   onReload: () => Promise<void>;
-}> = ({ accounts, onReload }) => {
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
+}> = ({ accounts, onReload, hasMore = false, loadingMore = false, onLoadMore }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AccountStatus>('ALL');
   const [roleFilter, setRoleFilter] = useState<'ALL' | UserRole>('ALL');
@@ -30,8 +33,19 @@ export const UsersPanel: React.FC<{
     account: UserAccount;
     nextStatus: AccountStatus;
   } | null>(null);
+  const [detailAccount, setDetailAccount] = useState<UserAccount | null>(null);
+  const [cleanupReason, setCleanupReason] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const applySuspensionPreset = (days: number | null) => {
+    if (days === null) {
+      setReason('Suspensão permanente por violação das diretrizes.');
+      return;
+    }
+    const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toLocaleDateString('pt-BR');
+    setReason(`Suspensão temporária (${days}d — revisar em ${until}).`);
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -109,11 +123,12 @@ export const UsersPanel: React.FC<{
                 <th className="p-3">Papel</th>
                 <th className="p-3">Atividade</th>
                 <th className="p-3">Status</th>
+                <th className="p-3 text-right">Detalhes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border-strong)]">
               {filtered.map((acc) => {
-                const lockedOwner = isOwnerEmail(acc.email) || acc.role === 'OWNER';
+                const lockedOwner = acc.role === 'OWNER';
                 return (
                   <tr key={acc.uid} className="hover:bg-[var(--color-surface-hover)]">
                     <td className="p-3">
@@ -164,11 +179,37 @@ export const UsersPanel: React.FC<{
                         </div>
                       )}
                     </td>
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCleanupReason('');
+                          setDetailAccount(acc);
+                        }}
+                        className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-primary)] cursor-pointer"
+                        title="Inspecionar conta"
+                      >
+                        <Eye size={13} />
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {hasMore && onLoadMore && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+            className="px-4 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-primary)] text-xs font-mono text-[var(--color-text)] cursor-pointer disabled:opacity-50"
+          >
+            {loadingMore ? 'Carregando...' : 'Carregar mais contas'}
+          </button>
         </div>
       )}
 
@@ -199,15 +240,209 @@ export const UsersPanel: React.FC<{
           }
         }}
       >
-        <textarea
-          rows={2}
-          maxLength={300}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="Motivo / justificativa (recomendado para auditoria)..."
-          className="w-full text-xs p-2.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)] resize-none"
-        />
+        <div className="space-y-2.5">
+          {pendingChange?.nextStatus === 'SUSPENDED' && (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: '24h', days: 1 },
+                { label: '7 dias', days: 7 },
+                { label: '30 dias', days: 30 },
+                { label: 'Permanente', days: null },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applySuspensionPreset(preset.days)}
+                  className="px-2.5 py-1 rounded-md border border-[var(--color-border-strong)] hover:border-[var(--color-primary)] text-[11px] font-mono text-[var(--color-text)] cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <textarea
+            rows={2}
+            maxLength={300}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Motivo / justificativa (recomendado para auditoria)..."
+            className="w-full text-xs p-2.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)] resize-none"
+          />
+        </div>
       </ConfirmModal>
+
+      {detailAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-[var(--color-border-strong)] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold text-[var(--color-text)] truncate">
+                  {detailAccount.full_name}
+                </h3>
+                <p className="font-mono text-[11px] text-[var(--color-text-muted)] truncate">
+                  @{detailAccount.username} · {detailAccount.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailAccount(null)}
+                className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                aria-label="Fechar detalhes"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              {detailAccount.banner_url && (
+                <img
+                  src={detailAccount.banner_url}
+                  alt="Banner do perfil"
+                  className="w-full h-24 object-cover rounded-lg border border-[var(--color-border-strong)]"
+                />
+              )}
+              <div className="flex items-center gap-3">
+                {detailAccount.avatar_url ? (
+                  <img
+                    src={detailAccount.avatar_url}
+                    alt="Avatar"
+                    className="w-12 h-12 rounded-xl object-cover border border-[var(--color-border-strong)]"
+                  />
+                ) : (
+                  <div className="w-12 h-12 rounded-xl bg-[var(--color-background)] border border-[var(--color-border-strong)] flex items-center justify-center font-mono text-sm text-[var(--color-text-muted)]">
+                    {(detailAccount.username || 'U')[0].toUpperCase()}
+                  </div>
+                )}
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <StatusLabel label={detailAccount.role} variant={detailAccount.role === 'OWNER' ? 'accent' : 'ok'} />
+                    <StatusLabel
+                      label={detailAccount.status}
+                      variant={detailAccount.status === 'ACTIVE' ? 'ok' : detailAccount.status === 'SUSPENDED' ? 'warn' : 'error'}
+                    />
+                  </div>
+                  <p className="font-mono text-[10px] text-[var(--color-text-muted)] truncate">
+                    UID: {detailAccount.uid}
+                  </p>
+                  <p className="font-mono text-[10px] text-[var(--color-text-muted)]">
+                    Criado em {new Date(detailAccount.created_at).toLocaleString('pt-BR')} ·{' '}
+                    {detailAccount.chapters_read_count || 0} cap. · {detailAccount.reading_time_minutes || 0}m
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] space-y-1">
+                <div className="font-mono text-[10px] uppercase text-[var(--color-text-muted)]">Bio</div>
+                <p className="text-[var(--color-text)] whitespace-pre-wrap break-words">
+                  {detailAccount.bio || 'Sem bio cadastrada.'}
+                </p>
+              </div>
+
+              {detailAccount.status_reason && (
+                <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-100">
+                  <strong>Motivo do status:</strong> {detailAccount.status_reason}
+                </div>
+              )}
+
+              {detailAccount.role !== 'OWNER' &&
+                (detailAccount.avatar_url || detailAccount.banner_url || detailAccount.bio) && (
+                  <div className="pt-2 border-t border-[var(--color-border-strong)] space-y-2.5">
+                    <div className="font-semibold text-[var(--color-text)]">
+                      Moderação de perfil (limpeza auditada)
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={260}
+                      value={cleanupReason}
+                      onChange={(e) => setCleanupReason(e.target.value)}
+                      placeholder="Justificativa opcional para auditoria..."
+                      className="w-full px-3 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)]"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      {detailAccount.avatar_url && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await yomiFirestore.clearUserProfileAbuse(
+                                detailAccount.uid,
+                                { avatar: true },
+                                cleanupReason,
+                              );
+                              setDetailAccount({ ...detailAccount, avatar_url: '' });
+                              await onReload();
+                              toast.success('Avatar removido e auditado.');
+                            } catch (err: unknown) {
+                              toast.error(err instanceof Error ? err.message : 'Erro ao limpar avatar.');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 cursor-pointer disabled:opacity-50"
+                        >
+                          Limpar avatar
+                        </button>
+                      )}
+                      {detailAccount.banner_url && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await yomiFirestore.clearUserProfileAbuse(
+                                detailAccount.uid,
+                                { banner: true },
+                                cleanupReason,
+                              );
+                              setDetailAccount({ ...detailAccount, banner_url: '' });
+                              await onReload();
+                              toast.success('Banner removido e auditado.');
+                            } catch (err: unknown) {
+                              toast.error(err instanceof Error ? err.message : 'Erro ao limpar banner.');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 cursor-pointer disabled:opacity-50"
+                        >
+                          Limpar banner
+                        </button>
+                      )}
+                      {detailAccount.bio && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            try {
+                              await yomiFirestore.clearUserProfileAbuse(
+                                detailAccount.uid,
+                                { bio: true },
+                                cleanupReason,
+                              );
+                              setDetailAccount({ ...detailAccount, bio: '' });
+                              await onReload();
+                              toast.success('Bio limpa e auditada.');
+                            } catch (err: unknown) {
+                              toast.error(err instanceof Error ? err.message : 'Erro ao limpar bio.');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 cursor-pointer disabled:opacity-50"
+                        >
+                          Limpar bio
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -363,7 +598,7 @@ export const StaffPanel: React.FC<{
                   <div className="font-semibold text-[var(--color-text)]">{sr.email}</div>
                   <div className="font-mono text-[10px] text-[var(--color-text-muted)]">{sr.uid}</div>
                 </div>
-                {isOwnerEmail(sr.email) || sr.role === 'OWNER' ? (
+                {sr.role === 'OWNER' ? (
                   <span className="text-amber-300 font-mono text-[11px] inline-flex items-center gap-1">
                     <Crown size={12} /> OWNER IMUTÁVEL
                   </span>

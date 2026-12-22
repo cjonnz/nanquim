@@ -34,7 +34,7 @@ const firestoreAssertions: Array<{ name: string; pattern: RegExp }> = [
   { name: 'Published check on series list', pattern: /match \/series\/\{seriesId\}[\s\S]*allow list: if resource\.data\.published == true \|\| canManageCatalog\(\);/ },
   { name: 'Published chapter requires pages_count > 0', pattern: /\(!data\.published \|\| data\.pages_count > 0\)/ },
   { name: 'Published chapterPages requires non-empty pages', pattern: /\(!incoming\(\)\.published \|\| incoming\(\)\.pages\.size\(\) > 0\)/ },
-  { name: 'Comment author cannot unhide moderated comment', pattern: /existing\(\)\.status == 'VISIBLE'[\s\S]*incoming\(\)\.status in \['VISIBLE', 'DELETED'\]/ },
+  { name: 'Comment author cannot unhide moderated comment and must scrub DELETED content', pattern: /existing\(\)\.status == 'VISIBLE'[\s\S]*incoming\(\)\.status == 'VISIBLE'[\s\S]*incoming\(\)\.status == 'DELETED'[\s\S]*incoming\(\)\.content == '\[Comentário removido\]'/ },
   { name: 'Atomic comment like check via existsAfter', pattern: /existsAfter\(\/databases\/\$\(database\)\/documents\/commentLikes\// },
   { name: 'Strict 1-level reply depth check in comments create', pattern: /parent_comment_id[\s\S]*get\(\/databases\/\$\(database\)\/documents\/comments\// },
   { name: 'Reply must match parent series_id and chapter_id', pattern: /data\.series_id == incoming\(\)\.series_id[\s\S]*data\.get\('chapter_id', null\) == incoming\(\)\.get\('chapter_id', null\)/ },
@@ -64,6 +64,11 @@ const firestoreAssertions: Array<{ name: string; pattern: RegExp }> = [
   { name: 'CommentLikes create verifies target comment exists and is VISIBLE', pattern: /match \/commentLikes\/\{likeId\}[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/comments\/\$\(incoming\(\)\.comment_id\)\)[\s\S]*data\.status == 'VISIBLE'/ },
   { name: 'SuggestionVotes create verifies target suggestion exists', pattern: /match \/suggestionVotes\/\{voteId\}[\s\S]*exists\(\/databases\/\$\(database\)\/documents\/suggestions\/\$\(incoming\(\)\.suggestion_id\)\)/ },
   { name: 'ReadingProgress validates scroll_position bounds and reading_mode enum', pattern: /scroll_position <= 1[\s\S]*reading_mode in \['LTR', 'RTL', 'DOUBLE_PAGE', 'WEBTOON'\]/ },
+  { name: 'Legacy user docs without id remain updatable while create requires id == uid', pattern: /\(!\('id' in data\) \|\| \(data\.id is string && data\.id == data\.uid\)\)[\s\S]*allow create:[\s\S]*\('id' in incoming\(\)\)[\s\S]*incoming\(\)\.id == incoming\(\)\.uid/ },
+  { name: 'Top-level DELETED comment tombstones stay listable without exposing replies or HIDDEN', pattern: /allow list: if resource\.data\.status == 'VISIBLE'[\s\S]*resource\.data\.status == 'DELETED' && resource\.data\.parent_comment_id == null/ },
+  { name: 'Comment soft-delete enforces placeholder content and spoiler false', pattern: /incoming\(\)\.status == 'DELETED'[\s\S]*incoming\(\)\.content == '\[Comentário removido\]'[\s\S]*incoming\(\)\.is_spoiler == false/ },
+  { name: 'Client reply_count writes are completely blocked in comments update rules', pattern: /match \/comments\/\{commentId\}[\s\S]*allow update:(?![\s\S]*affectedKeys\(\)\.hasOnly\([^\]]*'reply_count')/ },
+  { name: 'Admin profile cleanup only allows clearing avatar_url, banner_url, and bio to empty string', pattern: /incoming\(\)\.avatar_url == ''[\s\S]*incoming\(\)\.banner_url == ''[\s\S]*incoming\(\)\.bio == ''/ },
 ];
 
 const storageAssertions: Array<{ name: string; pattern: RegExp }> = [

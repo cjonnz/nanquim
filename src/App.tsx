@@ -14,9 +14,9 @@ import {
   Moon,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from './hooks/useAuth';
+import { AppSettingsProvider, useAppSettings } from './hooks/useAppSettings';
 import { ThemeProvider, useTheme } from './hooks/useTheme';
 import { yomiStorage } from './services/storage';
-import { yomiFirestore } from './services/yomiFirestore';
 import { isShowcaseId } from './data/showcaseCatalog';
 import { HomeView } from './components/views/HomeView';
 import { ExploreView } from './components/views/ExploreView';
@@ -96,7 +96,8 @@ function parseHashRoute(): RouteState {
 }
 
 const YomiShell: React.FC = () => {
-  const { profile, isVisitor, isStaff, isOwnerEmailMatch, needsRegistration } = useAuth();
+  const { profile, isVisitor, isStaff, needsRegistration } = useAuth();
+  const { settings: appSettings, setSettings: setAppSettings } = useAppSettings();
   const { theme, toggleTheme } = useTheme();
   const prefersReduced = useReducedMotion();
   const { scrollYProgress } = useScroll();
@@ -112,8 +113,9 @@ const YomiShell: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>(() =>
     yomiStorage.getNotifications(),
   );
-  const [adSenseReady, setAdSenseReady] = useState(false);
+  const [dismissedNoticeText, setDismissedNoticeText] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const adSenseReady = Boolean(appSettings.adSenseReady);
 
   // Command Palette (Cmd+K / Ctrl+K)
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -154,7 +156,6 @@ const YomiShell: React.FC = () => {
       setCatalog(yomiStorage.getSeries());
     };
     const unsub = yomiStorage.subscribe(sync);
-    void yomiFirestore.getAppSettings().then((s) => setAdSenseReady(Boolean(s.adSenseReady)));
     return () => unsub();
   }, []);
 
@@ -221,6 +222,9 @@ const YomiShell: React.FC = () => {
 
   const handleOpenReader = useCallback(
     (seriesId: string, chapterId: string, initialPage = 1) => {
+      if (appSettings.maintenance_mode && !isStaff) {
+        return;
+      }
       if (isVisitor && !isShowcaseId(chapterId)) {
         openAuth('Entre com sua conta Google verificada para abrir capítulos no leitor.');
         return;
@@ -235,7 +239,7 @@ const YomiShell: React.FC = () => {
         window.location.hash = nextHash;
       }
     },
-    [isVisitor, openAuth, route],
+    [appSettings.maintenance_mode, isStaff, isVisitor, openAuth, route],
   );
 
   const handleChangeReaderChapter = useCallback(
@@ -274,7 +278,7 @@ const YomiShell: React.FC = () => {
     s.author.toLowerCase().includes(cmdQuery.trim().toLowerCase()),
   );
 
-  const canSeePanel = isStaff || isOwnerEmailMatch;
+  const canSeePanel = isStaff;
   const routeKey =
     route.view === 'SERIES'
       ? `SERIES-${route.seriesId}`
@@ -282,7 +286,11 @@ const YomiShell: React.FC = () => {
         ? `EXPLORE-${route.genre || 'ALL'}`
         : route.view;
 
-  if (route.view === 'READER') {
+  const isMaintenanceBlocked = Boolean(appSettings.maintenance_mode && !canSeePanel && route.view !== 'ADMIN');
+  const noticeText = (appSettings.institutional_notice || '').trim();
+  const showInstitutionalBanner = Boolean(noticeText && dismissedNoticeText !== noticeText);
+
+  if (route.view === 'READER' && !isMaintenanceBlocked) {
     return (
       <>
         <ReaderEngine
@@ -298,6 +306,7 @@ const YomiShell: React.FC = () => {
           isOpen={authModalOpen}
           onClose={() => setAuthModalOpen(false)}
           notice={authNotice}
+          allowNewRegistrations={appSettings.allow_new_registrations}
         />
       </>
     );
@@ -482,14 +491,57 @@ const YomiShell: React.FC = () => {
         />
       </header>
 
+      {showInstitutionalBanner && (
+        <div
+          role="status"
+          className="relative z-[25] border-b border-[var(--color-border-strong)] bg-[var(--color-gold-soft)] text-[var(--color-text)] px-4 py-2 text-xs"
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <p className="leading-snug flex-1 text-center font-medium">
+              {noticeText}
+            </p>
+            <button
+              type="button"
+              onClick={() => setDismissedNoticeText(noticeText)}
+              aria-label="Dispensar aviso"
+              className="p-1 rounded-md text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer shrink-0"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Active Route View with subtle editorial page transition */}
       <main
         className={`relative z-[2] flex-1 w-full mx-auto ${
-          route.view === 'HOME'
+          route.view === 'HOME' && !isMaintenanceBlocked
             ? 'max-w-7xl px-4 sm:px-6'
             : 'max-w-7xl px-4 sm:px-6 pt-7'
         }`}
       >
+        {isMaintenanceBlocked ? (
+          <div className="max-w-xl mx-auto py-16 px-4">
+            <div className="rounded-2xl border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] p-8 text-center space-y-4">
+              <Shield size={36} className="mx-auto text-[var(--color-gold)]" />
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--color-text)]">
+                NANQUIM em Manutenção
+              </h1>
+              <p className="text-xs sm:text-sm text-[var(--color-text-muted)] leading-relaxed">
+                {noticeText || 'Estamos realizando ajustes programados no catálogo e na plataforma. Voltamos em breve.'}
+              </p>
+              {isVisitor && (
+                <button
+                  type="button"
+                  onClick={() => openAuth('Acesso reservado à equipe editorial durante a manutenção.')}
+                  className="btn-yomi-primary h-9 px-4 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Acesso da equipe
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
         <AnimatePresence mode="wait" initial={false}>
           <PageTransition routeKey={routeKey}>
             {route.view === 'HOME' && (
@@ -546,9 +598,10 @@ const YomiShell: React.FC = () => {
                 onNavigateRecommendations={() => navigate({ view: 'RECOMMENDATIONS' })}
               />
             )}
-            {route.view === 'ADMIN' && <AdminView />}
+            {route.view === 'ADMIN' && <AdminView onSettingsChanged={setAppSettings} />}
           </PageTransition>
         </AnimatePresence>
+        )}
       </main>
 
       {/* Mobile Bottom Nav with shared layoutId indicator (respects 15% cap) */}
@@ -807,6 +860,7 @@ const YomiShell: React.FC = () => {
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         notice={authNotice}
+        allowNewRegistrations={appSettings.allow_new_registrations}
       />
 
       <Toaster />
@@ -819,7 +873,9 @@ export function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AuthProvider>
-          <YomiShell />
+          <AppSettingsProvider>
+            <YomiShell />
+          </AppSettingsProvider>
         </AuthProvider>
       </ThemeProvider>
     </ErrorBoundary>

@@ -9,20 +9,22 @@ Biblioteca digital editorial (PWA) para leitura de **Mangás, HQs e Manhwas** em
   - Símbolo **G-Pen Nib** em SVG (`public/assets/brand/`), retícula `nanquim-halftone` e artes de destaque responsivas em `src/assets/images/nanquim_hero_*.jpg` (cacheadas sob demanda via Workbox `runtimeCaching`).
 - **Autenticação & RBAC (`src/hooks/useAuth.tsx`)**:
   - Google Sign-In via `signInWithPopup` com exigência de `emailVerified` e cadastro único em `/users/{uid}` + `/usernames/{username}`.
-  - Proprietário exclusivo: `jonjoaoneves@gmail.com` com Custom Claim `owner: true` (atribuída via `scripts/set-owner-claim.mjs` usando Firebase Admin SDK em ambiente confiável).
-  - Papéis delegados em `staffRoles/{uid}` e convites com expiração em `staffInvites/{email}`.
+  - Proprietário exclusivo: Custom Claim `owner: true` (atribuída via `scripts/set-owner-claim.mjs --apply` usando Firebase Admin SDK em ambiente confiável; o e-mail administrativo **não** existe no código frontend `src/`/`dist/`).
+  - Papéis delegados em `staffRoles/{uid}` (atualizações via `writeBatch` atômico com `/users/{uid}`) e convites com expiração em `staffInvites/{email}`.
+- **Configurações Globais (`src/hooks/useAppSettings.tsx`)**:
+  - `AppSettingsProvider` faz uma leitura compartilhada de `appSettings/platform` para governar `maintenance_mode`, `institutional_notice`, `comments_enabled`, `allow_new_registrations` e `adSenseReady` em toda a aplicação.
 - **Persistência (`src/services/firebase.ts`, `src/services/yomiFirestore.ts`, `src/services/storage.ts`)**:
   - `firebase.ts` inicializa Auth, Firestore `(default)`, Storage e Analytics (`isSupported()`) a partir de `firebase-applet-config.json`, com `testConnection()` e `handleFirestoreError`.
-  - `yomiFirestore.ts` centraliza CRUD tipado, uploads no Storage, auditoria estruturada, contagens agregadas (`getCountFromServer`) e helpers de **paginação determinística por cursor** (`FirestorePage<T>`, `startAfter` + desempate por `documentId()` em `listAccountsPage`, `listSeriesPage`, `listChaptersBySeriesPage`, `listCommentsPage` e `listAuditLogsPage`), mantendo os métodos `list*` legados compatíveis.
+  - `yomiFirestore.ts` centraliza CRUD tipado, uploads e limpeza de órfãos no Storage (`deleteStoragePath`/`deleteStorageByUrl`), auditoria estruturada, contagens agregadas (`getCountFromServer`), limpeza auditada de abusos em perfil (`clearUserProfileAbuse`), exclusão de sugestões spam (`deleteSuggestion`) e helpers de **paginação determinística por cursor** (`FirestorePage<T>`, `startAfter` + desempate por `documentId()` em `listAccountsPage`, `listSeriesPage`, `listChaptersBySeriesPage`, `listCommentsPage` e `listAuditLogsPage`), mantendo os métodos `list*` legados compatíveis.
   - `storage.ts` (`yomiStorage`) mantém cache local em memória/`localStorage` para progresso, favoritos, anotações, marcadores e preferências; executa uma limpeza única dos stores legados de capítulos offline sem remover dados válidos do usuário.
 - **Pipeline de Upload de Capítulos**:
-  - **PDF (`src/services/pdfProcessor.ts`)**: `pdfjs-dist` no navegador (até 150 MB / 300 páginas), renderização em `<canvas>`, conversão WebP/JPEG e envio ao Storage.
-  - **ZIP/CBZ e lote de imagens (`src/services/chapterUploadPipeline.ts`)**: `jszip`, ordenação natural (`Intl.Collator`), conversão para WebP no navegador (até 180 MB / 300 páginas) e envio ao Storage.
+  - **PDF (`src/services/pdfProcessor.ts`)**: `pdfjs-dist` no navegador (até 150 MB / 300 páginas), renderização em `<canvas>`, conversão WebP/JPEG, suporte a `volume`, envio ao Storage e limpeza automática em erro/cancelamento.
+  - **ZIP/CBZ e lote de imagens (`src/services/chapterUploadPipeline.ts`)**: `jszip`, ordenação natural (`Intl.Collator`), conversão para WebP no navegador (até 180 MB / 300 páginas), suporte a `volume`, envio ao Storage e limpeza automática em erro/cancelamento.
 - **Leitor (`src/components/reader/ReaderEngine.tsx`)**:
   - Modo automático por formato (`MANGA → RTL`, `HQ → LTR`, `MANHWA → WEBTOON`) + `DOUBLE_PAGE`.
-  - Superfície alternável **Noite / Grafite / Papel**, auto-ocultar barras, zonas de toque laterais, slider de página, menu rápido de capítulos, tela de fim de capítulo (próximo capítulo + comentários), marcadores, anotações privadas e pré-carregamento (`PRELOAD_AHEAD = 3`).
-- **Painel Administrativo OWNER (`#/admin`, `src/components/views/AdminView.tsx`)**:
-  - 10 módulos isolados por permissão (`Visão geral`, `Catálogo`, `Capítulos e uploads`, `Moderação`, `Usuários`, `Equipe e permissões`, `Comunidade`, `Configurações`, `Auditoria`, `Saúde do sistema`).
+  - Superfície alternável **Noite / Grafite / Papel**, auto-ocultar barras, zonas de toque laterais, slider de página, menu rápido de capítulos, tela de fim de capítulo (próximo capítulo + comentários respeitando `comments_enabled`), marcadores, anotações privadas e pré-carregamento (`PRELOAD_AHEAD = 3`).
+- **Painel Administrativo (`#/admin`, `src/components/views/AdminView.tsx`)**:
+  - 10 módulos isolados por permissão (`Visão geral`, `Catálogo`, `Capítulos e uploads`, `Moderação`, `Usuários`, `Equipe e permissões`, `Comunidade`, `Configurações`, `Auditoria`, `Saúde do sistema`), com paginação por cursor em Catálogo, Usuários e Auditoria, exportação CSV/JSON da Auditoria, campos `slug`/`artist`/`banner_url`/`volume`, modal de detalhes/limpeza de perfil, presets de suspensão e exclusão de sugestões spam.
 - **Roteamento & PWA**:
   - Navegação atual via hash (`window.location.hash`, `#/...`), compatível com Firebase Hosting (`firebase.json` já inclui rewrite `** → /index.html`).
   - `vite-plugin-pwa` gera `manifest.webmanifest` e Service Worker com cache de app shell, fontes e imagens `.jpg` locais sob demanda.

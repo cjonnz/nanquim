@@ -40,6 +40,7 @@ export async function processAndUploadChapterPdf(params: {
   series: Series;
   chapterNumber: number;
   chapterTitle: string;
+  volume?: number;
   published: boolean;
   accessTier?: ChapterAccessTier;
   signal?: AbortSignal;
@@ -50,7 +51,7 @@ export async function processAndUploadChapterPdf(params: {
     throw new Error('Autenticação verificada obrigatória para enviar capítulos.');
   }
 
-  const { file, series, chapterNumber, chapterTitle, published, accessTier = 'FREE', signal, onProgress } = params;
+  const { file, series, chapterNumber, chapterTitle, volume, published, accessTier = 'FREE', signal, onProgress } = params;
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   if (!isPdf) {
     throw new Error('Arquivo inválido. Selecione um documento PDF válido.');
@@ -87,6 +88,7 @@ export async function processAndUploadChapterPdf(params: {
     }
   };
 
+  const uploadedPaths: string[] = [];
   await emitProgress({ stage: 'VALIDATING' }, true);
 
   try {
@@ -123,6 +125,7 @@ export async function processAndUploadChapterPdf(params: {
       await emitProgress({ stage: 'UPLOADING', processed_pages: pageNum - 1 });
 
       const uploaded = await yomiFirestore.uploadChapterPageBlob(series.id, chapterId, pageNum, blob);
+      uploadedPaths.push(uploaded.storagePath);
       pages.push({
         page_number: pageNum,
         image_url: uploaded.imageUrl,
@@ -147,6 +150,7 @@ export async function processAndUploadChapterPdf(params: {
       series_id: series.id,
       number: chapterNumber,
       title: chapterTitle.trim() || `Capítulo ${chapterNumber}`,
+      ...(volume !== undefined && Number.isFinite(volume) && volume >= 0 ? { volume } : {}),
       pages_count: pages.length,
       published,
       access_tier: accessTier,
@@ -177,6 +181,9 @@ export async function processAndUploadChapterPdf(params: {
     await emitProgress({ stage: 'COMPLETED', processed_pages: totalPages }, true);
     return { chapter, pages, job };
   } catch (err: unknown) {
+    if (uploadedPaths.length > 0) {
+      await Promise.allSettled(uploadedPaths.map((p) => yomiFirestore.deleteStoragePath(p)));
+    }
     const cancelled = signal?.aborted || (err instanceof Error && err.message === 'CANCELLED');
     const message = cancelled
       ? 'Envio cancelado pelo editor.'

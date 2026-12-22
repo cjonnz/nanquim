@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut, User } from 'firebase/auth';
-import { auth, googleProvider, OWNER_EMAIL } from '../services/firebase';
+import { auth, googleProvider } from '../services/firebase';
 import { yomiFirestore } from '../services/yomiFirestore';
 import { yomiStorage } from '../services/storage';
 import { UserAccount, UserRole } from '../types';
@@ -13,7 +13,6 @@ interface AuthContextValue {
   isVisitor: boolean;
   needsRegistration: boolean;
   isOwnerClaim: boolean;
-  isOwnerEmailMatch: boolean;
   isAccountRestricted: boolean;
   isStaff: boolean;
   hasAdminPanelAccess: boolean;
@@ -39,8 +38,6 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 async function readOwnerClaim(firebaseUser: User, forceRefresh = false): Promise<boolean> {
   if (!firebaseUser.emailVerified) return false;
-  const email = (firebaseUser.email || '').trim().toLowerCase();
-  if (email !== OWNER_EMAIL) return false;
   try {
     const tokenResult = await firebaseUser.getIdTokenResult(forceRefresh);
     return tokenResult.claims.owner === true;
@@ -81,10 +78,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         yomiFirestore.claimPendingStaffInviteIfAny(firebaseUser.uid, email, hasOwnerClaim),
       ]);
 
-      // Admin/OWNER (jonjoaoneves@gmail.com) never needs to go through signup or provide a phone.
-      // Handle is automatically @admin. OWNER privilege still requires Custom Claim owner:true.
+      // Accounts with verified Custom Claim owner:true never need to go through signup or provide a phone.
       const account =
-        !existingAccount && email === OWNER_EMAIL
+        !existingAccount && hasOwnerClaim
           ? await yomiFirestore.ensureOwnerProfile({
               uid: firebaseUser.uid,
               email,
@@ -116,7 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const mergedProfile: UserAccount = {
           ...account,
-          username: email === OWNER_EMAIL ? account.username || 'admin' : account.username,
+          username: hasOwnerClaim ? account.username || 'admin' : account.username,
           avatar_url: resolvedAvatar,
           banner_url: resolvedBanner,
           bio: resolvedBio,
@@ -218,21 +214,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const isVisitor = !user || !user.emailVerified || needsRegistration || !profile;
   const isAccountRestricted = !!profile && profile.status !== 'ACTIVE';
-  const isOwnerEmailMatch =
-    !!user?.emailVerified && (user.email || '').trim().toLowerCase() === OWNER_EMAIL;
   const hasActiveAccess = !isVisitor && !isAccountRestricted;
   const isStaff = hasActiveAccess && ['OWNER', 'ADMIN', 'MODERATOR', 'EDITOR'].includes(role);
-  // Verified jonjoaoneves@gmail.com gets immediate editorial panel UI access.
-  // Server-side Firestore/Storage rules continue requiring Custom Claim owner:true.
-  const hasAdminPanelAccess = hasActiveAccess && (isStaff || isOwnerEmailMatch);
+  // OWNER authority and Admin panel visibility come strictly from verified Custom Claim (owner: true)
+  // or delegated staffRoles/{uid}. No owner email is exposed in the client bundle.
+  const hasAdminPanelAccess = hasActiveAccess && isStaff;
   const canManageCatalog =
-    hasActiveAccess && (['OWNER', 'ADMIN', 'EDITOR'].includes(role) || isOwnerEmailMatch);
+    hasActiveAccess && ['OWNER', 'ADMIN', 'EDITOR'].includes(role);
   const canModerate =
-    hasActiveAccess && (['OWNER', 'ADMIN', 'MODERATOR'].includes(role) || isOwnerEmailMatch);
+    hasActiveAccess && ['OWNER', 'ADMIN', 'MODERATOR'].includes(role);
   const canManageUsers =
-    hasActiveAccess && (['OWNER', 'ADMIN'].includes(role) || isOwnerEmailMatch);
+    hasActiveAccess && ['OWNER', 'ADMIN'].includes(role);
   const canManageStaff =
-    hasActiveAccess && ((role === 'OWNER' && isOwnerClaim && isOwnerEmailMatch) || isOwnerEmailMatch);
+    hasActiveAccess && role === 'OWNER' && isOwnerClaim;
 
   return (
     <AuthContext.Provider
@@ -244,7 +238,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isVisitor,
         needsRegistration,
         isOwnerClaim,
-        isOwnerEmailMatch,
         isAccountRestricted,
         isStaff,
         hasAdminPanelAccess,

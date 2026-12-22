@@ -63,7 +63,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onOpenReader,
   onOpenAuthModal,
 }) => {
-  const { user, profile, role, isVisitor, isOwnerEmailMatch, signOut, patchProfileLocal } = useAuth();
+  const { user, profile, role, isVisitor, signOut, patchProfileLocal } = useAuth();
 
   const [activeTab, setActiveTab] = useState<TabType>('OVERVIEW');
   const [badgesWithProgress, setBadgesWithProgress] = useState<{ badge: Badge; progress: UserBadgeProgress }[]>([]);
@@ -467,8 +467,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <h1 className="font-display text-2xl font-bold">{displayName}</h1>
-                  <YomiBadge variant={role === 'OWNER' || isOwnerEmailMatch ? 'gold' : 'brand'} size="xs">
-                    {role === 'OWNER' || isOwnerEmailMatch ? 'PROPRIETÁRIO' : role}
+                  <YomiBadge variant={role === 'OWNER' ? 'gold' : 'brand'} size="xs">
+                    {role === 'OWNER' ? 'PROPRIETÁRIO' : role}
                   </YomiBadge>
                 </div>
 

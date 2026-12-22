@@ -18,15 +18,15 @@ import {
   startAfter,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { deleteObject, getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage';
 import {
   APP_METADATA,
   auth,
   db,
   handleFirestoreError,
   OperationType,
-  OWNER_EMAIL,
   storage,
 } from './firebase';
 import {
@@ -86,10 +86,6 @@ function requireVerifiedAuth() {
   return user;
 }
 
-export function isOwnerEmail(email?: string | null): boolean {
-  return !!email && email.trim().toLowerCase() === OWNER_EMAIL;
-}
-
 const warnedPublicPaths = new Set<string>();
 function isPermissionDenied(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -103,6 +99,39 @@ function warnPublicReadPending(path: string): void {
   console.warn(
     `[YOMI] Leitura pública de "${path}" aguardando publicação de firestore.rules no projeto yomi-comics.`,
   );
+}
+
+function extractStoragePathFromUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('https://firebasestorage.googleapis.com/')) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const match = parsed.pathname.match(/\/o\/(.+)$/);
+    if (!match?.[1]) return null;
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
+async function safeDeleteStorageObject(path: string): Promise<void> {
+  if (!path) return;
+  try {
+    await deleteObject(ref(storage, path));
+  } catch {
+    // Best-effort cleanup (object may already be deleted or user may lack delete role)
+  }
+}
+
+async function safeDeleteStoragePrefix(prefix: string): Promise<void> {
+  if (!prefix) return;
+  try {
+    const listed = await listAll(ref(storage, prefix));
+    await Promise.allSettled(listed.items.map((itemRef) => deleteObject(itemRef)));
+  } catch {
+    // Best-effort cleanup
+  }
 }
 
 export const yomiFirestore = {
@@ -232,7 +261,7 @@ export const yomiFirestore = {
     }
 
     const normalizedEmail = (user.email || '').trim().toLowerCase();
-    const isOwner = Boolean(input.hasOwnerClaim) && isOwnerEmail(normalizedEmail);
+    const isOwner = Boolean(input.hasOwnerClaim);
 
     const usernameCheck = validateUsername(isOwner ? 'admin' : input.username);
     if (!usernameCheck.valid) {
@@ -266,6 +295,13 @@ export const yomiFirestore = {
         }
       } catch {
         // Ignore if no invite exists
+      }
+    }
+
+    if (!isOwner && !inviteRole) {
+      const settings = await this.getAppSettings();
+      if (settings.allow_new_registrations === false) {
+        throw new Error('Novos cadastros de leitores estão temporariamente pausados pela administração.');
       }
     }
 
@@ -344,7 +380,7 @@ export const yomiFirestore = {
     hasOwnerClaim = false,
   ): Promise<UserRole> {
     const normalizedEmail = email.trim().toLowerCase();
-    if (hasOwnerClaim && isOwnerEmail(normalizedEmail)) {
+    if (hasOwnerClaim) {
       try {
         const existingRoleSnap = await getDoc(doc(db, 'staffRoles', uid));
         if (!existingRoleSnap.exists()) {
@@ -549,6 +585,42 @@ export const yomiFirestore = {
     }
   },
 
+  async clearUserProfileAbuse(
+    targetUid: string,
+    fields: { avatar?: boolean; banner?: boolean; bio?: boolean },
+    reason?: string,
+  ): Promise<void> {
+    const actor = requireVerifiedAuth();
+    const cleanedReason = sanitizeText(reason || '', 260);
+    const payload: Record<string, unknown> = { updated_at: nowIso() };
+    const cleared: string[] = [];
+    if (fields.avatar) {
+      payload.avatar_url = '';
+      cleared.push('avatar');
+    }
+    if (fields.banner) {
+      payload.banner_url = '';
+      cleared.push('banner');
+    }
+    if (fields.bio) {
+      payload.bio = '';
+      cleared.push('bio');
+    }
+    if (cleared.length === 0) return;
+    try {
+      await updateDoc(doc(db, 'users', targetUid), payload);
+      await this.appendAuditLog({
+        action: 'USER_PROFILE_CLEANUP',
+        targetType: 'USER',
+        targetId: targetUid,
+        result: 'SUCCESS',
+        details: `Campos removidos por moderação (${cleared.join(', ')}) por ${actor.email}${cleanedReason ? ` — ${cleanedReason}` : ''}`,
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${targetUid}`);
+    }
+  },
+
   // =========================================================================
   // Staff & RBAC (OWNER ONLY)
   // =========================================================================
@@ -579,8 +651,8 @@ export const yomiFirestore = {
   ): Promise<void> {
     const actor = requireVerifiedAuth();
     const normalized = email.trim().toLowerCase();
-    if (!normalized || isOwnerEmail(normalized)) {
-      throw new Error('E-mail inválido ou reservado ao proprietário.');
+    if (!normalized) {
+      throw new Error('E-mail inválido.');
     }
     const clampedDays = Math.max(1, Math.min(30, Math.round(expiresInDays)));
     const expiresMs = Date.now() + clampedDays * 24 * 60 * 60 * 1000;
@@ -628,25 +700,29 @@ export const yomiFirestore = {
     nextRole: StaffRole | 'READER',
   ): Promise<void> {
     const actor = requireVerifiedAuth();
-    if (isOwnerEmail(targetEmail)) {
-      throw new Error('O proprietário principal não pode ser rebaixado ou removido.');
-    }
     try {
+      const existingRoleSnap = await getDoc(doc(db, 'staffRoles', targetUid));
+      if (existingRoleSnap.exists() && existingRoleSnap.data()?.role === 'OWNER') {
+        throw new Error('O proprietário principal não pode ser rebaixado ou removido.');
+      }
+      const ts = nowIso();
+      const batch = writeBatch(db);
       if (nextRole === 'READER') {
-        await deleteDoc(doc(db, 'staffRoles', targetUid));
+        batch.delete(doc(db, 'staffRoles', targetUid));
       } else {
-        await setDoc(doc(db, 'staffRoles', targetUid), {
+        batch.set(doc(db, 'staffRoles', targetUid), {
           uid: targetUid,
           email: targetEmail.trim().toLowerCase(),
           role: nextRole,
           assigned_by: actor.uid,
-          updated_at: nowIso(),
+          updated_at: ts,
         });
       }
-      await updateDoc(doc(db, 'users', targetUid), {
+      batch.update(doc(db, 'users', targetUid), {
         role: nextRole,
-        updated_at: nowIso(),
+        updated_at: ts,
       });
+      await batch.commit();
       await this.appendAuditLog({
         action: 'STAFF_ROLE_UPDATE',
         targetType: 'STAFF_ROLE',
@@ -655,6 +731,7 @@ export const yomiFirestore = {
         details: `Papel de ${targetEmail} alterado para ${nextRole}`,
       });
     } catch (error) {
+      if (error instanceof Error && error.message.includes('proprietário')) throw error;
       handleFirestoreError(error, OperationType.UPDATE, `staffRoles/${targetUid}`);
     }
   },
@@ -718,6 +795,9 @@ export const yomiFirestore = {
       synopsis: sanitizeText(series.synopsis, 2000),
       author: sanitizeText(series.author, 100),
       genres: (series.genres || []).slice(0, 10),
+      ...(series.slug !== undefined ? { slug: sanitizeText(series.slug, 140) } : {}),
+      ...(series.artist !== undefined ? { artist: sanitizeText(series.artist, 100) } : {}),
+      ...(series.banner_url !== undefined ? { banner_url: sanitizeText(series.banner_url, 800) } : {}),
       created_at: series.created_at || ts,
       updated_at: ts,
     };
@@ -729,18 +809,42 @@ export const yomiFirestore = {
     }
   },
 
-  async uploadSeriesCover(seriesId: string, file: File): Promise<string> {
+  async uploadSeriesCover(
+    seriesId: string,
+    file: File,
+    previousUrl?: string,
+    kind: 'cover' | 'banner' = 'cover',
+  ): Promise<string> {
     requireVerifiedAuth();
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      throw new Error('Capa deve estar em PNG, JPEG ou WebP.');
+      throw new Error('Imagem deve estar em PNG, JPEG ou WebP.');
     }
     if (file.size > 8 * 1024 * 1024) {
-      throw new Error('A capa deve ter no máximo 8 MB.');
+      throw new Error('A imagem deve ter no máximo 8 MB.');
     }
     const ext = file.name.split('.').pop() || 'webp';
-    const storageRef = ref(storage, `series/${seriesId}/covers/cover_${Date.now()}.${ext}`);
+    const prefix = kind === 'banner' ? 'banner' : 'cover';
+    const storagePath = `series/${seriesId}/covers/${prefix}_${Date.now()}.${ext}`;
+    const storageRef = ref(storage, storagePath);
     await uploadBytes(storageRef, file, { contentType: file.type });
-    return getDownloadURL(storageRef);
+    const nextUrl = await getDownloadURL(storageRef);
+
+    const oldPath = extractStoragePathFromUrl(previousUrl);
+    if (oldPath && oldPath !== storagePath && oldPath.startsWith(`series/${seriesId}/covers/`)) {
+      void safeDeleteStorageObject(oldPath);
+    }
+    return nextUrl;
+  },
+
+  async deleteStoragePath(storagePath: string): Promise<void> {
+    await safeDeleteStorageObject(storagePath);
+  },
+
+  async deleteStorageByUrl(url?: string | null): Promise<void> {
+    const path = extractStoragePathFromUrl(url);
+    if (path) {
+      await safeDeleteStorageObject(path);
+    }
   },
 
   async deleteSeries(seriesId: string): Promise<void> {
@@ -753,6 +857,7 @@ export const yomiFirestore = {
         );
       }
       await deleteDoc(doc(db, 'series', seriesId));
+      await safeDeleteStoragePrefix(`series/${seriesId}/covers`);
       await this.appendAuditLog({
         action: 'SERIES_DELETE',
         targetType: 'SERIES',
@@ -823,6 +928,9 @@ export const yomiFirestore = {
     const payload: Chapter = {
       ...chapter,
       title: sanitizeText(chapter.title, 160),
+      ...(chapter.volume !== undefined && Number.isFinite(chapter.volume)
+        ? { volume: Math.max(0, Math.min(1000, chapter.volume)) }
+        : {}),
       created_at: chapter.created_at || nowIso(),
       updated_at: nowIso(),
     };
@@ -834,9 +942,31 @@ export const yomiFirestore = {
     }
   },
 
-  async deleteChapter(chapterId: string): Promise<void> {
+  async deleteChapter(chapterId: string, seriesId?: string): Promise<void> {
     requireVerifiedAuth();
     try {
+      let resolvedSeriesId = seriesId;
+      let pagePaths: string[] = [];
+      try {
+        const pagesSnap = await getDoc(doc(db, 'chapterPages', chapterId));
+        if (pagesSnap.exists()) {
+          const data = pagesSnap.data() as { series_id?: string; pages?: ChapterPage[] };
+          if (!resolvedSeriesId && data.series_id) resolvedSeriesId = data.series_id;
+          pagePaths = (data.pages || [])
+            .map((p) => p.storage_path)
+            .filter((p): p is string => Boolean(p));
+        }
+      } catch {
+        // Ignore if pages doc does not exist
+      }
+
+      if (pagePaths.length > 0) {
+        await Promise.allSettled(pagePaths.map((path) => safeDeleteStorageObject(path)));
+      }
+      if (resolvedSeriesId) {
+        await safeDeleteStoragePrefix(`series/${resolvedSeriesId}/chapters/${chapterId}/pages`);
+      }
+
       await deleteDoc(doc(db, 'chapters', chapterId));
       await deleteDoc(doc(db, 'chapterPages', chapterId)).catch(() => {});
     } catch (error) {
@@ -1137,7 +1267,11 @@ export const yomiFirestore = {
       where('series_id', '==', params.seriesId),
       where('chapter_id', '==', chapterId),
       where('parent_comment_id', '==', parentCommentId),
-      ...(params.includeModerated ? [] : [where('status', '==', 'VISIBLE')]),
+      ...(params.includeModerated
+        ? []
+        : parentCommentId === null
+          ? [where('status', 'in', ['VISIBLE', 'DELETED'])]
+          : [where('status', '==', 'VISIBLE')]),
       ...(sortBy === 'TOP'
         ? [orderBy('likes_count', 'desc'), orderBy('created_at', 'desc'), orderBy(documentId(), 'desc')]
         : [orderBy('created_at', 'desc'), orderBy(documentId(), 'desc')]),
@@ -1165,7 +1299,10 @@ export const yomiFirestore = {
             }
           }),
         );
-        return { ...page, items: withCounts };
+        const visibleItems = params.includeModerated
+          ? withCounts
+          : withCounts.filter((item) => item.status !== 'DELETED' || (item.reply_count || 0) > 0);
+        return { ...page, items: visibleItems };
       }
       return page;
     } catch (error) {
@@ -1273,6 +1410,10 @@ export const yomiFirestore = {
         status,
         updated_at: nowIso(),
       };
+      if (status === 'DELETED') {
+        payload.content = '[Comentário removido]';
+        payload.is_spoiler = false;
+      }
       if (note) payload.moderation_note = note;
       await updateDoc(doc(db, 'comments', commentId), payload);
       await this.appendAuditLog({
@@ -1534,6 +1675,22 @@ export const yomiFirestore = {
     }
   },
 
+  async deleteSuggestion(suggestionId: string): Promise<void> {
+    requireVerifiedAuth();
+    try {
+      await deleteDoc(doc(db, 'suggestions', suggestionId));
+      await this.appendAuditLog({
+        action: 'SUGGESTION_DELETE',
+        targetType: 'SUGGESTION',
+        targetId: suggestionId,
+        result: 'SUCCESS',
+        details: `Sugestão ${suggestionId} removida pela moderação`,
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `suggestions/${suggestionId}`);
+    }
+  },
+
   // =========================================================================
   // Upload Jobs, Audit Logs & Platform Settings
   // =========================================================================
@@ -1600,7 +1757,7 @@ export const yomiFirestore = {
     if (!input.actorRole) {
       try {
         const tokenRes = await user.getIdTokenResult(false);
-        const isClaimOwner = tokenRes.claims.owner === true && isOwnerEmail(user.email);
+        const isClaimOwner = tokenRes.claims.owner === true;
         role = await this.resolveUserRole(user.uid, isClaimOwner);
       } catch {
         role = 'READER';
@@ -1742,12 +1899,10 @@ export const yomiFirestore = {
     checks.push({
       id: 'owner-claim',
       label: 'Custom Claim OWNER (Admin SDK)',
-      status: options.hasOwnerClaim ? 'OK' : isOwnerEmail(currentUser?.email) ? 'WARN' : 'OK',
+      status: options.hasOwnerClaim ? 'OK' : 'WARN',
       detail: options.hasOwnerClaim
         ? 'Claim owner: true verificada no ID Token.'
-        : isOwnerEmail(currentUser?.email)
-          ? 'E-mail corresponde ao OWNER, mas claim owner: true ainda não consta no ID Token.'
-          : 'Sessão não é OWNER (claim owner não aplicável).',
+        : 'Sessão sem claim owner: true (privilégio exclusivo do proprietário principal via Admin SDK).',
     });
 
     // 2. Firestore real read check

@@ -120,6 +120,7 @@ export async function processAndUploadChapterBatch(params: {
   series: Series;
   chapterNumber: number;
   chapterTitle: string;
+  volume?: number;
   published: boolean;
   accessTier?: ChapterAccessTier;
   signal?: AbortSignal;
@@ -137,6 +138,7 @@ export async function processAndUploadChapterBatch(params: {
     series,
     chapterNumber,
     chapterTitle,
+    volume,
     published,
     accessTier = 'FREE',
     signal,
@@ -184,6 +186,7 @@ export async function processAndUploadChapterBatch(params: {
     }
   };
 
+  const uploadedPaths: string[] = [];
   await emitProgress({ stage: 'VALIDATING' }, true);
 
   try {
@@ -226,6 +229,7 @@ export async function processAndUploadChapterBatch(params: {
         pageNum,
         blob,
       );
+      uploadedPaths.push(uploaded.storagePath);
       pages.push({
         page_number: pageNum,
         image_url: uploaded.imageUrl,
@@ -248,6 +252,7 @@ export async function processAndUploadChapterBatch(params: {
       series_id: series.id,
       number: chapterNumber,
       title: chapterTitle.trim() || `Capítulo ${chapterNumber}`,
+      ...(volume !== undefined && Number.isFinite(volume) && volume >= 0 ? { volume } : {}),
       pages_count: pages.length,
       published,
       access_tier: accessTier,
@@ -278,6 +283,9 @@ export async function processAndUploadChapterBatch(params: {
     await emitProgress({ stage: 'COMPLETED', processed_pages: extracted.length }, true);
     return { chapter, pages, job };
   } catch (err: unknown) {
+    if (uploadedPaths.length > 0) {
+      await Promise.allSettled(uploadedPaths.map((p) => yomiFirestore.deleteStoragePath(p)));
+    }
     const cancelled = signal?.aborted || (err instanceof Error && err.message === 'CANCELLED');
     const message = cancelled
       ? 'Envio cancelado pelo editor.'

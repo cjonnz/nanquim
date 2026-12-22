@@ -5,8 +5,6 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import defaultConfig from '../../firebase-applet-config.json';
 
-export const OWNER_EMAIL = 'jonjoaoneves@gmail.com';
-
 const firebaseConfig = {
   apiKey: defaultConfig.apiKey,
   authDomain: defaultConfig.authDomain,

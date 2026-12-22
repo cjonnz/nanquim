@@ -103,7 +103,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
     const safeLast = lastName.trim();
     const fullName = [safeFirst, safeLast].filter(Boolean).join(' ');
 
-    const isAdminOwner = auth.isOwnerEmailMatch || auth.role === 'OWNER';
+    const isAdminOwner = auth.role === 'OWNER';
     let formattedPhone = '';
     if (phone.trim()) {
       const phoneCheck = validateBrazilianPhone(phone);

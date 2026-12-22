@@ -8,7 +8,6 @@ import {
   Loader2,
   Menu,
   MessageSquare,
-  RefreshCw,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -32,7 +31,7 @@ import {
   UserAccount,
 } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
-import { yomiFirestore } from '../../services/yomiFirestore';
+import { FirestoreCursor, yomiFirestore } from '../../services/yomiFirestore';
 import { yomiStorage } from '../../services/storage';
 import { SHOWCASE_SERIES, isShowcaseId } from '../../data/showcaseCatalog';
 import { toast } from '../ui/toaster';
@@ -43,14 +42,17 @@ import { CommunityPanel, ModerationPanel } from '../admin/ModerationAndCommunity
 import { StaffPanel, UsersPanel } from '../admin/UsersAndStaffPanels';
 import { AuditPanel, SettingsPanel } from '../admin/SettingsAndAuditPanels';
 
-export const AdminView: React.FC = () => {
+interface AdminViewProps {
+  onSettingsChanged?: (next: AppSettings) => void;
+}
+
+export const AdminView: React.FC<AdminViewProps> = ({ onSettingsChanged }) => {
   const {
     user,
     role,
     loading: authLoading,
     isVisitor,
     isOwnerClaim,
-    isOwnerEmailMatch,
     isAccountRestricted,
     isStaff,
     hasAdminPanelAccess,
@@ -110,6 +112,15 @@ export const AdminView: React.FC = () => {
   const [staffInvites, setStaffInvites] = useState<StaffInvite[]>([]);
   const [appSettings, setAppSettings] = useState<AppSettings | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+  const [seriesCursor, setSeriesCursor] = useState<FirestoreCursor>(null);
+  const [seriesHasMore, setSeriesHasMore] = useState(false);
+  const [loadingMoreSeries, setLoadingMoreSeries] = useState(false);
+  const [accountsCursor, setAccountsCursor] = useState<FirestoreCursor>(null);
+  const [accountsHasMore, setAccountsHasMore] = useState(false);
+  const [loadingMoreAccounts, setLoadingMoreAccounts] = useState(false);
+  const [auditCursor, setAuditCursor] = useState<FirestoreCursor>(null);
+  const [auditHasMore, setAuditHasMore] = useState(false);
+  const [loadingMoreAudit, setLoadingMoreAudit] = useState(false);
   const [healthSnapshot, setHealthSnapshot] = useState<SystemHealthSnapshot | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [counts, setCounts] = useState<{
@@ -157,7 +168,13 @@ export const AdminView: React.FC = () => {
       tasks.push(yomiFirestore.getAdminOverviewCounts().then(setCounts));
       if (canManageCatalog) {
         tasks.push(
-          yomiFirestore.listSeries(true).then(setSeriesList),
+          yomiFirestore
+            .listSeriesPage(60, null, true)
+            .then((page) => {
+              setSeriesList(page.items);
+              setSeriesCursor(page.lastDoc);
+              setSeriesHasMore(page.hasMore);
+            }),
           yomiFirestore.listProcessingUploads().then(setUploadHistory),
         );
       }
@@ -169,8 +186,16 @@ export const AdminView: React.FC = () => {
       }
       if (canManageUsers) {
         tasks.push(
-          yomiFirestore.listAllAccountsForAdmin().then(setAccounts),
-          yomiFirestore.listAuditLogs().then(setAuditLogs),
+          yomiFirestore.listAccountsPage(50, null).then((page) => {
+            setAccounts(page.items);
+            setAccountsCursor(page.lastDoc);
+            setAccountsHasMore(page.hasMore);
+          }),
+          yomiFirestore.listAuditLogsPage(50, null).then((page) => {
+            setAuditLogs(page.items);
+            setAuditCursor(page.lastDoc);
+            setAuditHasMore(page.hasMore);
+          }),
         );
       }
       if (canManageStaff) {
@@ -194,20 +219,74 @@ export const AdminView: React.FC = () => {
     try {
       const snap = await yomiFirestore.runSystemHealthChecks({
         hasOwnerClaim: isOwnerClaim,
-        role: isOwnerEmailMatch ? 'OWNER' : role,
+        role,
         isStaff,
       });
       setHealthSnapshot(snap);
     } finally {
       setHealthLoading(false);
     }
-  }, [hasAdminPanelAccess, isOwnerClaim, isOwnerEmailMatch, isStaff, role]);
+  }, [hasAdminPanelAccess, isOwnerClaim, isStaff, role]);
 
   useEffect(() => {
     if (!hasAdminPanelAccess) return;
     void loadAllAdminData();
     void runHealthDiagnostics();
   }, [hasAdminPanelAccess, loadAllAdminData, runHealthDiagnostics]);
+
+  const handleLoadMoreSeries = async () => {
+    if (loadingMoreSeries || !seriesHasMore || !seriesCursor) return;
+    setLoadingMoreSeries(true);
+    try {
+      const page = await yomiFirestore.listSeriesPage(60, seriesCursor, true);
+      setSeriesList((prev) => {
+        const seen = new Set(prev.map((s) => s.id));
+        return [...prev, ...page.items.filter((s) => !seen.has(s.id))];
+      });
+      setSeriesCursor(page.lastDoc);
+      setSeriesHasMore(page.hasMore);
+    } catch {
+      toast.error('Não foi possível carregar mais obras.');
+    } finally {
+      setLoadingMoreSeries(false);
+    }
+  };
+
+  const handleLoadMoreAccounts = async () => {
+    if (loadingMoreAccounts || !accountsHasMore || !accountsCursor) return;
+    setLoadingMoreAccounts(true);
+    try {
+      const page = await yomiFirestore.listAccountsPage(50, accountsCursor);
+      setAccounts((prev) => {
+        const seen = new Set(prev.map((a) => a.uid));
+        return [...prev, ...page.items.filter((a) => !seen.has(a.uid))];
+      });
+      setAccountsCursor(page.lastDoc);
+      setAccountsHasMore(page.hasMore);
+    } catch {
+      toast.error('Não foi possível carregar mais contas.');
+    } finally {
+      setLoadingMoreAccounts(false);
+    }
+  };
+
+  const handleLoadMoreAudit = async () => {
+    if (loadingMoreAudit || !auditHasMore || !auditCursor) return;
+    setLoadingMoreAudit(true);
+    try {
+      const page = await yomiFirestore.listAuditLogsPage(50, auditCursor);
+      setAuditLogs((prev) => {
+        const seen = new Set(prev.map((l) => l.id));
+        return [...prev, ...page.items.filter((l) => !seen.has(l.id))];
+      });
+      setAuditCursor(page.lastDoc);
+      setAuditHasMore(page.hasMore);
+    } catch {
+      toast.error('Não foi possível carregar mais registros.');
+    } finally {
+      setLoadingMoreAudit(false);
+    }
+  };
 
   const handleRefreshClaims = async () => {
     setRefreshingClaims(true);
@@ -229,8 +308,7 @@ export const AdminView: React.FC = () => {
     );
   }
 
-  // Allow verified owner email (jonjoaoneves@gmail.com) immediate UI access to the editorial panel.
-  // Server-side Firestore/Storage rules continue enforcing Custom Claim owner:true.
+  // Access is enforced strictly by Firebase Auth Custom Claim (owner: true) and staffRoles/{uid}.
   if (!hasAdminPanelAccess) {
     return (
       <div className="max-w-xl mx-auto py-16 px-4">
@@ -279,8 +357,8 @@ export const AdminView: React.FC = () => {
           {user?.email}
         </p>
         <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--color-primary)]">
-          {isOwnerEmailMatch ? 'OWNER' : role}
-          {isOwnerClaim ? ' · CLAIM OK' : isOwnerEmailMatch ? ' · CLAIM PENDENTE' : ''}
+          {role}
+          {isOwnerClaim ? ' · CLAIM OK' : ''}
         </p>
       </div>
 
@@ -353,26 +431,6 @@ export const AdminView: React.FC = () => {
 
         {/* Active Module Content */}
         <div className="lg:col-span-9 xl:col-span-10 min-w-0 space-y-4">
-          {isOwnerEmailMatch && !isOwnerClaim && !isStaff && (
-            <div className="p-4 rounded-xl border border-amber-500/35 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="text-xs text-amber-100 leading-relaxed">
-                <strong className="text-amber-300">Painel aberto para {user?.email}.</strong>{' '}
-                Para gravar alterações exclusivas de OWNER no Firebase, aplique a Custom Claim{' '}
-                <code className="font-mono">owner: true</code> via{' '}
-                <code className="font-mono">scripts/set-owner-claim.mjs --apply</code> e revalide abaixo.
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleRefreshClaims()}
-                disabled={refreshingClaims}
-                className="px-3.5 py-2 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw size={13} className={refreshingClaims ? 'animate-spin' : ''} />
-                Revalidar claims
-              </button>
-            </div>
-          )}
-
           {loadError && (
             <div className="p-3 rounded-lg border border-rose-500/40 bg-rose-500/10 text-xs text-rose-200">
               {loadError}
@@ -406,6 +464,9 @@ export const AdminView: React.FC = () => {
               initialFormatFilter={catalogFormatFilter}
               onFormatFilterChange={setCatalogFormatFilter}
               onReload={loadAllAdminData}
+              hasMore={seriesHasMore}
+              loadingMore={loadingMoreSeries}
+              onLoadMore={() => void handleLoadMoreSeries()}
             />
           )}
 
@@ -413,6 +474,7 @@ export const AdminView: React.FC = () => {
             <UploadsPanel
               seriesList={seriesList}
               uploadHistory={uploadHistory}
+              canDelete={canManageUsers}
               onReload={loadAllAdminData}
             />
           )}
@@ -426,7 +488,13 @@ export const AdminView: React.FC = () => {
           )}
 
           {currentTab === 'USERS' && canManageUsers && (
-            <UsersPanel accounts={accounts} onReload={loadAllAdminData} />
+            <UsersPanel
+              accounts={accounts}
+              onReload={loadAllAdminData}
+              hasMore={accountsHasMore}
+              loadingMore={loadingMoreAccounts}
+              onLoadMore={() => void handleLoadMoreAccounts()}
+            />
           )}
 
           {currentTab === 'STAFF' && canManageStaff && (
@@ -445,11 +513,21 @@ export const AdminView: React.FC = () => {
             <SettingsPanel
               appSettings={appSettings}
               isOwner={canManageStaff}
-              onUpdated={(next) => setAppSettings(next)}
+              onUpdated={(next) => {
+                setAppSettings(next);
+                onSettingsChanged?.(next);
+              }}
             />
           )}
 
-          {currentTab === 'AUDIT' && canManageUsers && <AuditPanel logs={auditLogs} />}
+          {currentTab === 'AUDIT' && canManageUsers && (
+            <AuditPanel
+              logs={auditLogs}
+              hasMore={auditHasMore}
+              loadingMore={loadingMoreAudit}
+              onLoadMore={() => void handleLoadMoreAudit()}
+            />
+          )}
 
           {currentTab === 'HEALTH' && (
             <HealthPanel

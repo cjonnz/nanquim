@@ -43,25 +43,37 @@ export const CatalogPanel: React.FC<{
   initialFormatFilter?: 'ALL' | SeriesFormat;
   onFormatFilterChange?: (fmt: 'ALL' | SeriesFormat) => void;
   onReload: () => Promise<void>;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 }> = ({
   seriesList,
   canDelete,
   initialFormatFilter = 'ALL',
   onFormatFilterChange,
   onReload,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
 }) => {
   const [editingSeriesId, setEditingSeriesId] = useState<string | null>(null);
+  const draftSeriesIdRef = useRef<string | null>(null);
+  const draftUploadedUrlsRef = useRef<string[]>([]);
   const [title, setTitle] = useState('');
+  const [slug, setSlug] = useState('');
   const [author, setAuthor] = useState('');
+  const [artist, setArtist] = useState('');
   const [synopsis, setSynopsis] = useState('');
   const [genresInput, setGenresInput] = useState('');
   const [format, setFormat] = useState<SeriesFormat>('MANGA');
   const [status, setStatus] = useState<SeriesStatus>('EM_LANCAMENTO');
   const [language, setLanguage] = useState('pt-BR');
   const [coverUrl, setCoverUrl] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
   const [published, setPublished] = useState(true);
   const [savingSeries, setSavingSeries] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [showcaseVisible, setShowcaseVisible] = useState(() => yomiStorage.isShowcaseVisible());
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -100,16 +112,25 @@ export const CatalogPanel: React.FC<{
     chapters: Chapter[];
   } | null>(null);
 
-  const resetForm = () => {
+  const resetForm = (discardDraftAssets = true) => {
+    if (discardDraftAssets && !editingSeriesId && draftUploadedUrlsRef.current.length > 0) {
+      const toDelete = draftUploadedUrlsRef.current.slice();
+      void Promise.allSettled(toDelete.map((u) => yomiFirestore.deleteStorageByUrl(u)));
+    }
+    draftSeriesIdRef.current = null;
+    draftUploadedUrlsRef.current = [];
     setEditingSeriesId(null);
     setTitle('');
+    setSlug('');
     setAuthor('');
+    setArtist('');
     setSynopsis('');
     setGenresInput('');
     setFormat('MANGA');
     setStatus('EM_LANCAMENTO');
     setLanguage('pt-BR');
     setCoverUrl('');
+    setBannerUrl('');
     setPublished(true);
   };
 
@@ -142,34 +163,68 @@ export const CatalogPanel: React.FC<{
   const currentPage = Math.min(page, totalPages);
   const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
+  const resolveTargetSeriesId = () => {
+    if (editingSeriesId) return editingSeriesId;
+    if (!draftSeriesIdRef.current) {
+      draftSeriesIdRef.current = `ser_${Date.now()}`;
+    }
+    return draftSeriesIdRef.current;
+  };
+
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const tempSeriesId = editingSeriesId || `ser_${Date.now()}`;
-    if (!editingSeriesId) setEditingSeriesId(tempSeriesId);
+    const targetId = resolveTargetSeriesId();
     setUploadingCover(true);
     try {
-      const url = await yomiFirestore.uploadSeriesCover(tempSeriesId, file);
+      const url = await yomiFirestore.uploadSeriesCover(targetId, file, coverUrl, 'cover');
+      if (!editingSeriesId) draftUploadedUrlsRef.current.push(url);
       setCoverUrl(url);
       toast.success('Capa enviada para o Firebase Storage!');
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao enviar capa.');
     } finally {
       setUploadingCover(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const targetId = resolveTargetSeriesId();
+    setUploadingBanner(true);
+    try {
+      const url = await yomiFirestore.uploadSeriesCover(targetId, file, bannerUrl, 'banner');
+      if (!editingSeriesId) draftUploadedUrlsRef.current.push(url);
+      setBannerUrl(url);
+      toast.success('Banner enviado para o Firebase Storage!');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Erro ao enviar banner.');
+    } finally {
+      setUploadingBanner(false);
+      e.target.value = '';
     }
   };
 
   const handleSaveSeries = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSeries(true);
-    const id = editingSeriesId || `ser_${Date.now()}`;
+    const id = editingSeriesId || draftSeriesIdRef.current || `ser_${Date.now()}`;
     const existing = seriesList.find((s) => s.id === id);
+    const normalizedSlug = slug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
     try {
       const saved = await yomiFirestore.upsertSeries({
         id,
         title: title.trim(),
+        ...(normalizedSlug ? { slug: normalizedSlug } : {}),
         format,
         author: author.trim(),
+        ...(artist.trim() ? { artist: artist.trim() } : {}),
         synopsis: synopsis.trim(),
         genres: genresInput
           .split(',')
@@ -179,6 +234,7 @@ export const CatalogPanel: React.FC<{
         status,
         language: language.trim() || 'pt-BR',
         cover_url: coverUrl.trim(),
+        ...(bannerUrl.trim() ? { banner_url: bannerUrl.trim() } : {}),
         published,
         rating_avg: existing?.rating_avg || 0,
         rating_count: existing?.rating_count || 0,
@@ -196,7 +252,7 @@ export const CatalogPanel: React.FC<{
         details: `${saved.title} [${getFormatMeta(format).label}] (${saved.published ? 'Publicada' : 'Rascunho'})`,
       });
       toast.success('Obra salva no Firestore!');
-      resetForm();
+      resetForm(false);
       await onReload();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Erro ao salvar obra.');
@@ -276,10 +332,10 @@ export const CatalogPanel: React.FC<{
               <Plus size={16} className="text-[var(--color-primary)]" />
               {editingSeriesId ? 'Editar obra' : 'Nova obra'}
             </h3>
-            {editingSeriesId && (
+            {(editingSeriesId || title || coverUrl || bannerUrl) && (
               <button
                 type="button"
-                onClick={resetForm}
+                onClick={() => resetForm(true)}
                 className="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
               >
                 Limpar
@@ -304,8 +360,27 @@ export const CatalogPanel: React.FC<{
               maxLength={100}
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Autor / Estúdio"
+              placeholder="Autor / Roteiro"
               className="w-full text-xs px-3 py-2.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)]"
+            />
+            <input
+              type="text"
+              maxLength={100}
+              value={artist}
+              onChange={(e) => setArtist(e.target.value)}
+              placeholder="Arte / Estúdio (opcional)"
+              className="w-full text-xs px-3 py-2.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <input
+              type="text"
+              maxLength={140}
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="Slug opcional (ex: minha-obra)"
+              className="w-full text-xs font-mono px-3 py-2.5 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-[var(--color-text)]"
             />
             <input
               type="text"
@@ -371,26 +446,53 @@ export const CatalogPanel: React.FC<{
           />
 
           <div className="space-y-2">
-            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-xs text-[var(--color-text)] cursor-pointer hover:border-[var(--color-primary)]">
-              {uploadingCover ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Upload size={14} className="text-[var(--color-primary)]" />
-              )}
-              <span>{uploadingCover ? 'Enviando capa...' : 'Enviar capa (Storage)'}</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleCoverUpload}
-                className="hidden"
-              />
-            </label>
-            {coverUrl && (
-              <img
-                src={coverUrl}
-                alt="Prévia da capa"
-                className="w-20 h-28 object-cover rounded-lg border border-[var(--color-border-strong)]"
-              />
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-xs text-[var(--color-text)] cursor-pointer hover:border-[var(--color-primary)]">
+                {uploadingCover ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Upload size={14} className="text-[var(--color-primary)]" />
+                )}
+                <span>{uploadingCover ? 'Enviando capa...' : 'Enviar capa'}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleCoverUpload}
+                  className="hidden"
+                />
+              </label>
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-xs text-[var(--color-text)] cursor-pointer hover:border-[var(--color-gold)]">
+                {uploadingBanner ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Images size={14} className="text-[var(--color-gold)]" />
+                )}
+                <span>{uploadingBanner ? 'Enviando banner...' : 'Enviar banner'}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleBannerUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+            {(coverUrl || bannerUrl) && (
+              <div className="flex items-end gap-2">
+                {coverUrl && (
+                  <img
+                    src={coverUrl}
+                    alt="Prévia da capa"
+                    className="w-16 h-24 object-cover rounded-lg border border-[var(--color-border-strong)]"
+                  />
+                )}
+                {bannerUrl && (
+                  <img
+                    src={bannerUrl}
+                    alt="Prévia do banner"
+                    className="h-16 flex-1 object-cover rounded-lg border border-[var(--color-border-strong)]"
+                  />
+                )}
+              </div>
             )}
           </div>
 
@@ -406,7 +508,7 @@ export const CatalogPanel: React.FC<{
 
           <button
             type="submit"
-            disabled={savingSeries || uploadingCover}
+            disabled={savingSeries || uploadingCover || uploadingBanner}
             className="w-full py-2.5 rounded-lg bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
           >
             {savingSeries ? 'Salvando...' : editingSeriesId ? 'Atualizar obra' : 'Salvar obra'}
@@ -593,15 +695,20 @@ export const CatalogPanel: React.FC<{
                           <button
                             type="button"
                             onClick={() => {
+                              draftSeriesIdRef.current = null;
+                              draftUploadedUrlsRef.current = [];
                               setEditingSeriesId(s.id);
                               setTitle(s.title);
+                              setSlug(s.slug || '');
                               setFormat(resolveSeriesFormat(s));
                               setAuthor(s.author);
+                              setArtist(s.artist || '');
                               setSynopsis(s.synopsis);
                               setGenresInput(s.genres.join(', '));
                               setStatus(s.status);
                               setLanguage(s.language);
                               setCoverUrl(s.cover_url);
+                              setBannerUrl(s.banner_url || '');
                               setPublished(s.published);
                             }}
                             className="p-1.5 rounded-lg border border-[var(--color-border-strong)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
@@ -673,12 +780,24 @@ export const CatalogPanel: React.FC<{
                                         toast.error('Não é possível publicar capítulo sem páginas.');
                                         return;
                                       }
+                                      const nextPublished = !c.published;
                                       await yomiFirestore.upsertChapter({
                                         ...c,
-                                        published: !c.published,
+                                        published: nextPublished,
                                       });
+                                      const existingPages = await yomiFirestore.getChapterPages(c.id);
+                                      if (existingPages.length > 0) {
+                                        await yomiFirestore.saveChapterPages(
+                                          c.id,
+                                          c.series_id,
+                                          nextPublished,
+                                          existingPages,
+                                          c.access_tier === 'SUBSCRIBER' ? 'SUBSCRIBER' : 'FREE',
+                                        );
+                                      }
                                       const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
                                       setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
+                                      toast.success(nextPublished ? 'Capítulo publicado!' : 'Capítulo ocultado.');
                                     }}
                                     className="px-2 py-1 rounded border border-[var(--color-border-strong)] text-[11px] text-[var(--color-text)] cursor-pointer"
                                   >
@@ -688,16 +807,23 @@ export const CatalogPanel: React.FC<{
                                     <DeleteButton
                                       label="Excluir"
                                       onConfirm={async () => {
-                                        await yomiFirestore.deleteChapter(c.id);
+                                        await yomiFirestore.deleteChapter(c.id, s.id);
+                                        const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
+                                        await yomiFirestore.upsertSeries({
+                                          ...s,
+                                          chapters_count: refreshed.length,
+                                          updated_at: new Date().toISOString(),
+                                        });
                                         await yomiFirestore.appendAuditLog({
                                           action: 'CHAPTER_DELETE',
                                           targetType: 'CHAPTER',
                                           targetId: c.id,
                                           result: 'SUCCESS',
-                                          details: `Capítulo ${c.number} de ${s.title} removido do Firestore`,
+                                          details: `Capítulo ${c.number} de ${s.title} removido do Firestore e Storage`,
                                         });
-                                        const refreshed = await yomiFirestore.listChaptersBySeries(s.id, true);
                                         setSelectedSeriesChapters({ seriesId: s.id, chapters: refreshed });
+                                        await onReload();
+                                        toast.success('Capítulo removido.');
                                       }}
                                     />
                                   )}
@@ -739,6 +865,18 @@ export const CatalogPanel: React.FC<{
               </div>
             </div>
           )}
+          {hasMore && onLoadMore && (
+            <div className="flex justify-center pt-2">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={onLoadMore}
+                className="px-4 py-2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-primary)] text-xs font-mono text-[var(--color-text)] cursor-pointer disabled:opacity-50"
+              >
+                {loadingMore ? 'Carregando...' : 'Carregar mais obras'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -748,11 +886,13 @@ export const CatalogPanel: React.FC<{
 export const UploadsPanel: React.FC<{
   seriesList: Series[];
   uploadHistory: ProcessingUploadJob[];
+  canDelete: boolean;
   onReload: () => Promise<void>;
-}> = ({ seriesList, uploadHistory, onReload }) => {
+}> = ({ seriesList, uploadHistory, canDelete, onReload }) => {
   const [uploadSeriesId, setUploadSeriesId] = useState(seriesList[0]?.id || '');
   const [sourceMode, setSourceMode] = useState<'PDF' | 'ZIP' | 'IMAGES'>('PDF');
   const [uploadChapterNum, setUploadChapterNum] = useState('1');
+  const [uploadChapterVolume, setUploadChapterVolume] = useState('');
   const [uploadChapterTitle, setUploadChapterTitle] = useState('');
   const [uploadPublished, setUploadPublished] = useState(false);
   const [uploadAccessTier, setUploadAccessTier] = useState<ChapterAccessTier>('FREE');
@@ -769,6 +909,7 @@ export const UploadsPanel: React.FC<{
   const [loadingChapters, setLoadingChapters] = useState(false);
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [editChapNumber, setEditChapNumber] = useState('');
+  const [editChapVolume, setEditChapVolume] = useState('');
   const [editChapTitle, setEditChapTitle] = useState('');
   const [editChapAccessTier, setEditChapAccessTier] = useState<ChapterAccessTier>('FREE');
   const [savingChapId, setSavingChapId] = useState<string | null>(null);
@@ -838,6 +979,10 @@ export const UploadsPanel: React.FC<{
     abortControllerRef.current = controller;
     setIsProcessing(true);
 
+    const parsedVol = uploadChapterVolume.trim() ? Number(uploadChapterVolume) : undefined;
+    const volume =
+      parsedVol !== undefined && Number.isFinite(parsedVol) && parsedVol >= 0 ? parsedVol : undefined;
+
     try {
       const result =
         sourceMode === 'PDF'
@@ -846,6 +991,7 @@ export const UploadsPanel: React.FC<{
               series: targetSeries,
               chapterNumber: num,
               chapterTitle: uploadChapterTitle,
+              volume,
               published: uploadPublished,
               accessTier: uploadAccessTier,
               signal: controller.signal,
@@ -858,6 +1004,7 @@ export const UploadsPanel: React.FC<{
               series: targetSeries,
               chapterNumber: num,
               chapterTitle: uploadChapterTitle,
+              volume,
               published: uploadPublished,
               accessTier: uploadAccessTier,
               signal: controller.signal,
@@ -872,6 +1019,7 @@ export const UploadsPanel: React.FC<{
       setSelectedZipFile(null);
       setSelectedImageFiles([]);
       setUploadChapterTitle('');
+      setUploadChapterVolume('');
       await Promise.all([loadManagedChapters(targetSeries.id), onReload()]);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Falha no envio do capítulo.');
@@ -915,12 +1063,16 @@ export const UploadsPanel: React.FC<{
       toast.warning('Número de capítulo inválido.');
       return;
     }
+    const parsedVol = editChapVolume.trim() ? Number(editChapVolume) : undefined;
+    const validVol =
+      parsedVol !== undefined && Number.isFinite(parsedVol) && parsedVol >= 0 ? parsedVol : undefined;
     setSavingChapId(chap.id);
     try {
       const updated = await yomiFirestore.upsertChapter({
         ...chap,
         number: num,
         title: editChapTitle.trim() || `Capítulo ${num}`,
+        ...(validVol !== undefined ? { volume: validVol } : {}),
         access_tier: editChapAccessTier,
       });
       if ((chap.access_tier || 'FREE') !== editChapAccessTier) {
@@ -949,7 +1101,7 @@ export const UploadsPanel: React.FC<{
   const handleDeleteChapter = async (chap: Chapter) => {
     setSavingChapId(chap.id);
     try {
-      await yomiFirestore.deleteChapter(chap.id);
+      await yomiFirestore.deleteChapter(chap.id, chap.series_id);
       const targetSeries = seriesList.find((s) => s.id === chap.series_id);
       const remaining = await yomiFirestore.listChaptersBySeries(chap.series_id, true);
       if (targetSeries) {
@@ -1032,7 +1184,7 @@ export const UploadsPanel: React.FC<{
             ))}
           </select>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2.5">
             <input
               type="number"
               step="0.5"
@@ -1040,14 +1192,23 @@ export const UploadsPanel: React.FC<{
               required
               value={uploadChapterNum}
               onChange={(e) => setUploadChapterNum(e.target.value)}
-              placeholder="Nº do capítulo"
+              placeholder="Nº cap."
+              className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
+            />
+            <input
+              type="number"
+              min="0"
+              max="1000"
+              value={uploadChapterVolume}
+              onChange={(e) => setUploadChapterVolume(e.target.value)}
+              placeholder="Vol. (opc.)"
               className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
             />
             <input
               type="text"
               value={uploadChapterTitle}
               onChange={(e) => setUploadChapterTitle(e.target.value)}
-              placeholder="Título opcional"
+              placeholder="Título opc."
               className="text-xs px-3 py-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-background)] text-[var(--color-text)]"
             />
           </div>
@@ -1271,6 +1432,15 @@ export const UploadsPanel: React.FC<{
                             className="w-20 px-2.5 py-1.5 rounded-lg border border-white/15 bg-[var(--color-background)] text-[var(--color-text)] font-mono text-xs"
                           />
                           <input
+                            type="number"
+                            min="0"
+                            max="1000"
+                            value={editChapVolume}
+                            onChange={(e) => setEditChapVolume(e.target.value)}
+                            placeholder="Vol."
+                            className="w-16 px-2 py-1.5 rounded-lg border border-white/15 bg-[var(--color-background)] text-[var(--color-text)] font-mono text-xs"
+                          />
+                          <input
                             type="text"
                             value={editChapTitle}
                             onChange={(e) => setEditChapTitle(e.target.value)}
@@ -1312,6 +1482,11 @@ export const UploadsPanel: React.FC<{
                             <div className="min-w-0">
                               <div className="font-semibold text-[var(--color-text)] truncate flex items-center gap-1.5">
                                 <span className="truncate">{chap.title || `Capítulo ${chap.number}`}</span>
+                                {chap.volume !== undefined && (
+                                  <span className="font-mono text-[10px] text-[var(--color-text-muted)] shrink-0">
+                                    Vol. {chap.volume}
+                                  </span>
+                                )}
                                 {chap.access_tier === 'SUBSCRIBER' && (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--color-gold-soft)] border border-[var(--color-gold)]/35 font-mono text-[9.5px] font-semibold text-[var(--color-gold)] shrink-0">
                                     <Lock size={9} /> ASSINANTES
@@ -1347,6 +1522,7 @@ export const UploadsPanel: React.FC<{
                               onClick={() => {
                                 setEditingChapterId(chap.id);
                                 setEditChapNumber(String(chap.number));
+                                setEditChapVolume(chap.volume !== undefined ? String(chap.volume) : '');
                                 setEditChapTitle(chap.title || '');
                                 setEditChapAccessTier(chap.access_tier === 'SUBSCRIBER' ? 'SUBSCRIBER' : 'FREE');
                               }}
@@ -1356,12 +1532,14 @@ export const UploadsPanel: React.FC<{
                               <Edit3 size={13} />
                             </button>
 
-                            <DeleteButton
-                              label="Excluir"
-                              onConfirm={async () => {
-                                await handleDeleteChapter(chap);
-                              }}
-                            />
+                            {canDelete && (
+                              <DeleteButton
+                                label="Excluir"
+                                onConfirm={async () => {
+                                  await handleDeleteChapter(chap);
+                                }}
+                              />
+                            )}
                           </div>
                         </>
                       )}
